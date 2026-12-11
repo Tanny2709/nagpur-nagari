@@ -1,0 +1,111 @@
+import { prefetchPlay } from "../play/load";
+import { GAME_NAME, GAME_TITLE, OSM_CREDIT } from "../config";
+import type { Quality } from "../save";
+import { startGame, updateSettings, useGame } from "../store";
+
+export function TitleScreen() {
+  const game = useGame((s) => s.game);
+  const panel = useGame((s) => s.panel);
+  const hasSave = !!game;
+  const show = (p: typeof panel) => useGame.setState({ panel: p });
+
+  return (
+    <main className="title" onPointerEnter={prefetchPlay} onTouchStart={prefetchPlay}>
+      <div className="title-inner">
+        <h1>
+          {GAME_TITLE.first} <span>{GAME_TITLE.second}</span>
+        </h1>
+        <p className="tag">Roam the real streets of the Orange City.</p>
+
+        <nav className="menu">
+          {hasSave ? (
+            <>
+              <button className="primary" onClick={() => void startGame(false)} autoFocus>
+                Continue
+              </button>
+              <button onClick={() => show("confirm-new")}>New game</button>
+            </>
+          ) : (
+            <button className="primary" onClick={() => void startGame(true)} autoFocus>
+              Start
+            </button>
+          )}
+          <div className="small">
+            <button onClick={() => show("settings")}>Settings</button>
+            <button onClick={() => show("credits")}>Credits</button>
+          </div>
+        </nav>
+
+        <p className="credit">{OSM_CREDIT}</p>
+      </div>
+
+      {panel === "settings" && <SettingsPanel onClose={() => show("none")} />}
+      {panel === "credits" && <CreditsPanel onClose={() => show("none")} />}
+      {panel === "confirm-new" && (
+        <Panel title="Start a new game?" onClose={() => show("none")}>
+          <p>Your coins, unlocks and completed challenges will be erased. Settings are kept.</p>
+          <div className="row">
+            <button onClick={() => show("none")}>Cancel</button>
+            <button className="danger" onClick={() => void startGame(true)}>
+              Erase and start
+            </button>
+          </div>
+        </Panel>
+      )}
+    </main>
+  );
+}
+
+function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="panel-backdrop" onClick={onClose}>
+      <section className="panel" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2>{title}</h2>
+          <button className="close" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </header>
+        {children}
+      </section>
+    </div>
+  );
+}
+
+function SettingsPanel({ onClose }: { onClose: () => void }) {
+  const quality = useGame((s) => s.settings.quality);
+  return (
+    <Panel title="Settings" onClose={onClose}>
+      <label>
+        Graphics
+        <select value={quality} onChange={(e) => void updateSettings({ quality: e.target.value as Quality })}>
+          <option value="high">High (laptop)</option>
+          <option value="low">Low (phone)</option>
+        </select>
+      </label>
+      <p className="hint">Low, Medium, High and Ultra presets with auto-detect arrive in M8.</p>
+      <p className="hint">
+        Controls: WASD or arrows to move, Shift to run, Space to jump, E to get on or off the scooter, drag to look
+        around.
+      </p>
+    </Panel>
+  );
+}
+
+function CreditsPanel({ onClose }: { onClose: () => void }) {
+  return (
+    <Panel title="Credits" onClose={onClose}>
+      <p>
+        <strong>{GAME_NAME}</strong> is an open world set in Nagpur. All shops and brands in the game are invented.
+      </p>
+      <p>
+        {OSM_CREDIT}, available under the{" "}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+          Open Database Licence
+        </a>
+        .
+      </p>
+      <p className="hint">Third-party assets are listed in ASSET_LICENSES.md as they are added.</p>
+    </Panel>
+  );
+}

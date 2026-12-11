@@ -129,7 +129,7 @@ async function main() {
     }
   }
 
-  const out = resolve(dirname(fileURLToPath(import.meta.url)), "../../client/public/tiles", `${NAME}.json`);
+  const out = resolve(dirname(fileURLToPath(import.meta.url)), "../../apps/game/public/tiles", `${NAME}.json`);
   await mkdir(dirname(out), { recursive: true });
   await writeFile(out, JSON.stringify(tile));
   console.log(

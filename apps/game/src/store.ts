@@ -1,0 +1,51 @@
+import { create } from "zustand";
+import type { MoveMode } from "./config";
+import { defaultSettings, newGame, type SaveGame, type SaveStore, type Settings } from "./save";
+
+export type Phase = "title" | "playing";
+export type Panel = "none" | "settings" | "credits" | "confirm-new";
+
+interface GameStore {
+  phase: Phase;
+  panel: Panel;
+  saves?: SaveStore;
+  /** The current save, or null when none exists yet. Undefined while loading. */
+  game?: SaveGame | null;
+  settings: Settings;
+  mode: MoveMode;
+  nearScooter: boolean;
+  fps: number;
+  mapSource?: "osm" | "procedural";
+}
+
+export const useGame = create<GameStore>(() => ({
+  phase: "title",
+  panel: "none",
+  settings: defaultSettings(),
+  mode: "walk",
+  nearScooter: false,
+  fps: 0,
+}));
+
+export async function startGame(fresh: boolean) {
+  const { saves, game } = useGame.getState();
+  let next = game;
+  if (fresh || !next) {
+    next = newGame();
+    await saves?.deleteGame();
+  }
+  await saves?.saveGame(next);
+  useGame.setState({ game: next, phase: "playing", panel: "none", mode: "walk", nearScooter: false });
+}
+
+export async function quitToTitle() {
+  const { saves, game } = useGame.getState();
+  if (game) await saves?.saveGame(game);
+  useGame.setState({ phase: "title", panel: "none" });
+}
+
+export async function updateSettings(patch: Partial<Settings>) {
+  const settings = { ...useGame.getState().settings, ...patch };
+  useGame.setState({ settings });
+  await useGame.getState().saves?.saveSettings(settings);
+}

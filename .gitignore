@@ -4,11 +4,14 @@ dist/
 .env
 .env.local
 .DS_Store
+.claude/settings.local.json
 
-# Spring Boot
-services/platform/target/
-*.iml
-.idea/
+# Playwright
+test-results/
+playwright-report/
 
-# Generated map tiles (regenerate with `npm run osm:sitabuldi`)
-client/public/tiles/*.json
+# Generated map tiles (regenerate with `pnpm osm:sitabuldi`; replaced by citygen in M1)
+apps/game/public/tiles/*.json
+
+# Cached raw map data (citygen). Each extract's date and hash is recorded in the build manifest.
+data/raw/

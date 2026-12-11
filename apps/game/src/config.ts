@@ -1,0 +1,18 @@
+// Game-wide constants. Working title until the public name is picked (v2-plan D6).
+
+export const GAME_TITLE = { first: "Nagpur", second: "Nagari" } as const;
+export const GAME_NAME = `${GAME_TITLE.first} ${GAME_TITLE.second}`;
+
+/** Spawn point beside the Zero Mile Stone (local metres; +x east, -z north). */
+export const SPAWN = { x: 0, y: 2, z: 10 } as const;
+
+/** Top speeds in metres per second. */
+export const SPEED = {
+  walk: 3.2,
+  run: 6.5,
+  scooter: 16, // ~58 km/h
+} as const;
+
+export type MoveMode = "walk" | "scooter";
+
+export const OSM_CREDIT = "Map data © OpenStreetMap contributors";

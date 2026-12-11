@@ -1,0 +1,294 @@
+:root {
+  --orange: #ff8c1a;
+  --ink: #1b1410;
+  --paper: #fff8ef;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif;
+  color: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.game {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+}
+
+/* ---------- title screen ---------- */
+.title {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(circle at 30% 20%, #ffb86b, #e0742a 45%, #5a2a12);
+  color: var(--paper);
+}
+.title-inner {
+  width: min(420px, 100%);
+  display: grid;
+  gap: 18px;
+  text-align: center;
+}
+.title h1 {
+  margin: 0;
+  font-size: clamp(40px, 9vw, 64px);
+  letter-spacing: -1px;
+  line-height: 1;
+  text-shadow: 0 4px 24px rgb(0 0 0 / 0.35);
+}
+.title h1 span {
+  color: var(--ink);
+}
+.title .tag {
+  margin: 0;
+  opacity: 0.9;
+}
+.menu {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.menu button,
+.panel button {
+  font: inherit;
+  font-weight: 700;
+  padding: 14px;
+  border: 0;
+  border-radius: 12px;
+  background: rgb(255 248 239 / 0.15);
+  color: var(--paper);
+  cursor: pointer;
+}
+.menu button:hover,
+.menu button:focus-visible {
+  background: rgb(255 248 239 / 0.28);
+  outline: none;
+}
+.menu button.primary {
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 18px;
+}
+.menu .small {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.menu .small button {
+  padding: 10px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.title .credit {
+  margin: 8px 0 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.panel-backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(27 20 16 / 0.55);
+}
+.panel {
+  width: min(440px, 100%);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 20px 22px;
+  display: grid;
+  gap: 12px;
+  text-align: left;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.35);
+}
+.panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.panel h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.panel p {
+  margin: 0;
+}
+.panel .close {
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--ink);
+}
+.panel label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.panel select {
+  font: inherit;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #d8c8b4;
+  background: #fff;
+}
+.panel .hint {
+  font-size: 13px;
+  color: #6b5a4c;
+}
+.panel .row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.panel .row button {
+  background: #eadbc8;
+  color: var(--ink);
+  padding: 10px 14px;
+}
+.panel .row button.danger {
+  background: #b3261e;
+  color: #fff;
+}
+
+/* ---------- loading ---------- */
+.loading {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: #1b1410;
+  color: var(--paper);
+}
+.loading p {
+  margin: 0;
+}
+.loading .tip {
+  max-width: 420px;
+  opacity: 0.8;
+  font-size: 14px;
+}
+.loading .credit {
+  margin-top: 24px;
+  font-size: 12px;
+  opacity: 0.6;
+}
+.spinner {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 4px solid rgb(255 140 26 / 0.25);
+  border-top-color: var(--orange);
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- in-game HUD ---------- */
+.hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+  font-size: 14px;
+}
+.hud button {
+  pointer-events: auto;
+}
+.topbar {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.menu-btn {
+  margin-left: auto;
+  font: inherit;
+  border: 0;
+  border-radius: 8px;
+  padding: 4px 10px;
+  background: rgb(0 0 0 / 0.4);
+  color: #fff;
+}
+.prompt {
+  position: absolute;
+  bottom: 34%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgb(0 0 0 / 0.55);
+  padding: 8px 14px;
+  border-radius: 10px;
+}
+.hud .credit {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+/* ---------- touch controls ---------- */
+.touch .stick {
+  position: fixed;
+  left: 24px;
+  bottom: 120px;
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.18);
+  border: 2px solid rgb(255 255 255 / 0.35);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.touch .knob {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.65);
+}
+.touch .buttons {
+  position: fixed;
+  right: 20px;
+  bottom: 120px;
+  display: grid;
+  gap: 12px;
+}
+.touch .buttons button {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.5);
+  background: rgb(0 0 0 / 0.35);
+  color: #fff;
+  font: 700 14px system-ui, sans-serif;
+  touch-action: none;
+}
+.touch .buttons button.on {
+  background: var(--orange);
+}
