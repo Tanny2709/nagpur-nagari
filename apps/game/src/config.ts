@@ -6,8 +6,13 @@ export const GAME_NAME = `${GAME_TITLE.first} ${GAME_TITLE.second}`;
 /** citygen area to load (apps/game/public/city/<area>). */
 export const CITY_AREA = "m1";
 
-/** Spawn point beside the Zero Mile Stone (metres from it; +x east, -z north). */
-export const SPAWN = { x: 0, y: 3, z: 10 } as const;
+/**
+ * Spawn on the footpath beside the Zero Mile Stone (metres from it; +x east, -z north), with the
+ * scooter parked at the kerb of the northbound carriageway, facing along it (bearing 9°, read
+ * from roadgraph.json). heading: 0 = +z (south), PI = -z (north).
+ */
+export const SPAWN = { x: 5.4, y: 3, z: 14 } as const;
+export const SCOOTER_PARK = { x: 7.6, z: 14, heading: Math.PI - (9 * Math.PI) / 180 } as const;
 
 /** Top speeds in metres per second. */
 export const SPEED = {

@@ -3,7 +3,10 @@ import { Physics } from "@react-three/rapier";
 import { Suspense, useEffect, useRef } from "react";
 import { bindCameraDrag } from "../input";
 import { CITY_AREA } from "../config";
+import { TRAFFIC_COUNT } from "../debug";
 import { useGame } from "../store";
+import { Traffic } from "../world/Traffic";
+import { OnGround } from "../world/ground";
 import { World } from "../world/World";
 import { ChaiTapri, ZeroMile } from "./landmarks";
 import { LocalPlayer } from "./LocalPlayer";
@@ -28,10 +31,16 @@ export function Game() {
         <Suspense fallback={null}>
           <Physics gravity={[0, -20, 0]} paused={!cityReady}>
             <World area={CITY_AREA} />
-            <ZeroMile />
-            <ChaiTapri position={[15, 0, 3]} />
+            <OnGround x={0} z={0}>
+              <ZeroMile />
+            </OnGround>
+            {/* On the verge beside the footpath, south of the stone, long side along the road. */}
+            <OnGround x={1.2} z={23} rotationY={Math.PI / 2}>
+              <ChaiTapri position={[0, 0, 0]} />
+            </OnGround>
             <LocalPlayer />
           </Physics>
+          {cityReady && TRAFFIC_COUNT > 0 && <Traffic area={CITY_AREA} count={TRAFFIC_COUNT} />}
         </Suspense>
         <FpsMeter />
       </Canvas>
@@ -39,14 +48,22 @@ export function Game() {
   );
 }
 
-/** Reports frames per second to the HUD once a second (for the low-end Android test). */
+/**
+ * Reports frames per second to the HUD once a second (for the low-end Android test), and the
+ * renderer's draw calls, triangles and GPU objects for the debug panel and the CI budget check.
+ */
 function FpsMeter() {
   const acc = useRef({ frames: 0, time: 0 });
-  useFrame((_, dt) => {
+  useFrame(({ gl }, dt) => {
     acc.current.frames++;
     acc.current.time += dt;
     if (acc.current.time >= 1) {
-      useGame.setState({ fps: Math.round(acc.current.frames / acc.current.time) });
+      // useFrame runs before this frame renders, so info.render still holds the last frame.
+      const { render, memory } = gl.info;
+      useGame.setState({
+        fps: Math.round(acc.current.frames / acc.current.time),
+        stats: { calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures },
+      });
       acc.current = { frames: 0, time: 0 };
     }
   });

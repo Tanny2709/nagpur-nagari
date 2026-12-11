@@ -1,14 +1,17 @@
 import { useFrame, useThree } from "@react-three/fiber";
-import { CapsuleCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
+import { CapsuleCollider, RigidBody, type RapierRigidBody, useRapier } from "@react-three/rapier";
 import { useRef, useState } from "react";
 import { Group, Vector3 } from "three";
-import { SPAWN, SPEED, type MoveMode } from "../config";
+import { SCOOTER_PARK, SPAWN, SPEED, type MoveMode } from "../config";
 import { consumeInteract, input, readMove } from "../input";
 import { useGame } from "../store";
+import { groundAt } from "../world/ground";
 import { approach, lerpAngle } from "./math";
 import { Avatar, Scooter } from "./models";
 
 const RIDE_DISTANCE_M = 2.5;
+/** Capsule centre above the feet (half-height 0.5 + radius 0.35); the scooter model shares it. */
+const BODY_CENTRE_M = 0.85;
 const PLAYER_COLOR = "#ff8c1a";
 const JUMP_SPEED = 7.5;
 const SCOOTER_ACCEL = 6;
@@ -30,12 +33,15 @@ export function LocalPlayer() {
     mode: "walk" as MoveMode,
     heading: Math.PI, // facing north (-z)
     speed: 0,
-    parkedAt: new Vector3(spawn.x + 1.8, 0, spawn.z), // within reach, so E works straight away
-    parkedHeading: Math.PI,
+    // Within reach of the spawn, so E works straight away. y (body-centre height) is found by
+    // a ray cast once the city has loaded.
+    parkedAt: new Vector3(SCOOTER_PARK.x, Number.NaN, SCOOTER_PARK.z),
+    parkedHeading: SCOOTER_PARK.heading,
     lastJump: 0,
     near: false,
   });
   const { camera } = useThree();
+  const rapierCtx = useRapier();
 
   useFrame((state, rawDt) => {
     const rb = body.current;
@@ -53,6 +59,11 @@ export function LocalPlayer() {
       return;
     }
 
+    if (Number.isNaN(st.parkedAt.y) && useGame.getState().city?.status === "ready") {
+      const g = groundAt(rapierCtx, st.parkedAt.x, st.parkedAt.z);
+      if (g !== undefined) st.parkedAt.y = g + BODY_CENTRE_M;
+    }
+
     // --- hop on / off the scooter ---
     const distToScooter = Math.hypot(pos.x - st.parkedAt.x, pos.z - st.parkedAt.z);
     const near = st.mode === "walk" && distToScooter < RIDE_DISTANCE_M;
@@ -65,11 +76,11 @@ export function LocalPlayer() {
         st.mode = "scooter";
         st.heading = st.parkedHeading;
         st.speed = 0;
-        rb.setTranslation({ x: st.parkedAt.x, y: pos.y + 0.1, z: st.parkedAt.z }, true);
+        rb.setTranslation({ x: st.parkedAt.x, y: Math.max(pos.y, st.parkedAt.y) + 0.1, z: st.parkedAt.z }, true);
         input.camYaw = st.heading + Math.PI;
       } else if (st.mode === "scooter") {
         st.mode = "walk";
-        st.parkedAt.set(pos.x, 0, pos.z);
+        st.parkedAt.set(pos.x, pos.y, pos.z);
         st.parkedHeading = st.heading;
         st.speed = 0;
         // step off to the left of the scooter
@@ -122,7 +133,8 @@ export function LocalPlayer() {
 
     if (visual.current) visual.current.rotation.y = st.heading;
     if (parked.current) {
-      parked.current.position.set(st.parkedAt.x, 0.85, st.parkedAt.z);
+      parked.current.visible = st.mode === "walk" && !Number.isNaN(st.parkedAt.y);
+      parked.current.position.set(st.parkedAt.x, st.parkedAt.y, st.parkedAt.z);
       parked.current.rotation.y = st.parkedHeading;
     }
 
@@ -148,7 +160,7 @@ export function LocalPlayer() {
           <Avatar color={PLAYER_COLOR} seated={mode === "scooter"} />
         </group>
       </RigidBody>
-      <group ref={parked} visible={mode === "walk"}>
+      <group ref={parked} visible={false}>
         <Scooter />
       </group>
     </>

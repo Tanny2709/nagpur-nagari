@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { MoveMode } from "./config";
+import { DEBUG_AT_START, type RenderStats } from "./debug";
 import { defaultSettings, newGame, type SaveGame, type SaveStore, type Settings } from "./save";
 
 export type Phase = "title" | "playing";
@@ -15,6 +16,9 @@ interface GameStore {
   mode: MoveMode;
   nearScooter: boolean;
   fps: number;
+  /** Performance panel (F3 or ?debug). */
+  debug: boolean;
+  stats?: RenderStats;
   /** Loading state of the city tiles (citygen output). */
   city?: { status: "loading" | "ready" | "error"; loaded: number; total: number; error?: string };
 }
@@ -26,6 +30,7 @@ export const useGame = create<GameStore>(() => ({
   mode: "walk",
   nearScooter: false,
   fps: 0,
+  debug: DEBUG_AT_START,
 }));
 
 export async function startGame(fresh: boolean) {

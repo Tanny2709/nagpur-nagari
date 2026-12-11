@@ -292,3 +292,27 @@ body,
 .touch .buttons button.on {
   background: var(--orange);
 }
+
+.debug-panel {
+  position: absolute;
+  top: 48px;
+  left: 12px;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #e8e8e8;
+  font: 12px/1.5 ui-monospace, Menlo, monospace;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.debug-panel td {
+  padding: 0 6px;
+}
+.debug-panel td:nth-child(2) {
+  text-align: right;
+}
+.debug-panel td:nth-child(3) {
+  opacity: 0.5;
+}
+.debug-panel tr.over {
+  color: #ff6b5b;
+}
