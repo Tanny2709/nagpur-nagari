@@ -7,18 +7,47 @@
 // The numerous props (trees, water tanks, stair rooms) are split into 250 m chunks, so the
 // camera's frustum skips chunks off screen and chunks wholly beyond the fog are hidden.
 
+
 import { useRapier } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useState } from "react";
-import { AdditiveBlending, BoxGeometry, BufferGeometry, LineBasicMaterial, LineSegments, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, Fog, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from "three";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AdditiveBlending,
+  BoxGeometry,
+  Group,
+  BufferGeometry,
+  LineBasicMaterial,
+  LineSegments,
+  CircleGeometry,
+  Color,
+  CylinderGeometry,
+  Float32BufferAttribute,
+  Fog,
+  IcosahedronGeometry,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  type Material,
+  Matrix4,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Object3D,
+  Quaternion,
+  Vector3,
+} from "three";
 import { QUALITY } from "../quality";
 import type { Quality } from "../save";
 import { useGame } from "../store";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { groundAt } from "./ground";
+import { type ColliderDesc, NearColliders } from "./nearColliders";
+import { cityStream, tileAt } from "./tiles";
+import { playerPose } from "../player/LocalPlayer";
 import { peopleMaterial } from "./peopleModels";
 import { CANOPIES, VENDOR_KINDS, VENDOR_SHIRTS, vendorGeometry } from "./vendorModels";
 import { nightUniform } from "./sky";
+
+/** Lamp posts, utility poles, wires and stalls are drawn within this (m); they're thin. */
+const SLIM_PROPS_M = 300;
 
 export interface PropsFile {
   trees: number[];
@@ -114,11 +143,72 @@ const CROWN: [number, number, number][] = [
   [0.9, 3.2, 0.9],
 ];
 
+interface Built {
+  meshes: (InstancedMesh | LineSegments)[];
+  /** In the physics world only while the player is near the tile. */
+  colliders?: NearColliders;
+}
+
+/**
+ * Splits props.json by tile, so each tile's props are built when it streams in. A wire goes with
+ * the tile of its first pole, its pole numbers renumbered within the tile (the far pole is
+ * copied in when it's on another tile). `probe` is a spot to test for ground before building.
+ */
+export function splitByTile(d: PropsFile, size = CHUNK_M) {
+  const cells = new Map<string, { data: Required<PropsFile>; probe: [number, number] }>();
+  const cell = (x: number, z: number) => {
+    const id = tileAt(x, z, size);
+    let c = cells.get(id);
+    if (!c) cells.set(id, (c = { data: { trees: [], lamps: [], poles: [], wires: [], tanks: [], stairs: [], vendors: [] }, probe: [x, z] }));
+    return c.data;
+  };
+  const each = (list: number[] | undefined, stride: number, xAt: number, zAt: number, key: keyof PropsFile) => {
+    if (!list) return;
+    for (let k = 0; k < list.length; k += stride) cell(list[k + xAt], list[k + zAt])[key]!.push(...list.slice(k, k + stride));
+  };
+  each(d.trees, 4, 0, 1, "trees");
+  each(d.lamps, 4, 0, 1, "lamps");
+  each(d.tanks, 4, 0, 2, "tanks");
+  each(d.stairs, 7, 0, 2, "stairs");
+  each(d.vendors, 4, 0, 1, "vendors");
+  // Poles, and the wires between them.
+  const poles = d.poles ?? [];
+  const index = new Map<string, Map<number, number>>(); // tile -> global pole -> local pole
+  const local = (id: string, g: number) => {
+    let m = index.get(id);
+    if (!m) index.set(id, (m = new Map()));
+    let l = m.get(g);
+    if (l === undefined) {
+      const data = cell(poles[g * 3], poles[g * 3 + 1]) && cells.get(id)!.data;
+      l = data.poles.length / 3;
+      data.poles.push(...poles.slice(g * 3, g * 3 + 3));
+      m.set(g, l);
+    }
+    return l;
+  };
+  // Each pole on its own tile first, so a tile's own poles keep their places.
+  for (let g = 0; g < poles.length / 3; g++) {
+    const id = tileAt(poles[g * 3], poles[g * 3 + 1], size);
+    cell(poles[g * 3], poles[g * 3 + 1]);
+    local(id, g);
+  }
+  const wires = d.wires ?? [];
+  for (let k = 0; k < wires.length; k += 2) {
+    const [a, b] = [wires[k], wires[k + 1]];
+    if (a * 3 >= poles.length || b * 3 >= poles.length) continue;
+    const id = tileAt(poles[a * 3], poles[a * 3 + 1], size);
+    cells.get(id)!.data.wires.push(local(id, a), local(id, b));
+  }
+  return cells;
+}
+
 export function Props({ area, quality }: { area: string; quality: Quality }) {
   const ctx = useRapier();
   const ready = useGame((s) => s.city?.status === "ready");
   const [data, setData] = useState<PropsFile>();
-  const [meshes, setMeshes] = useState<(InstancedMesh | LineSegments)[]>([]);
+  const root = useMemo(() => new Group(), []);
+  /** What's built, by tile id: the tile's props, made when its ground arrives, dropped with it. */
+  const built = useRef(new Map<string, Built>());
 
   const parts = useMemo(() => {
     const metal = new MeshStandardMaterial({ color: "#8d8f8c", roughness: 0.5, metalness: 0.3 });
@@ -126,7 +216,16 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     const leaves = new MeshStandardMaterial({ color: "#ffffff", roughness: 1, flatShading: true });
     const pole = new CylinderGeometry(0.07, 0.11, POLE_H, 6).translate(0, POLE_H / 2, 0);
     const lampHead = new MeshStandardMaterial({ color: "#d9d6cc", roughness: 0.4, emissive: LAMP_LIGHT, emissiveIntensity: 0 });
-    const poolMat = new MeshBasicMaterial({ color: LAMP_LIGHT, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const poolMat = new MeshBasicMaterial({
+      color: LAMP_LIGHT,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    });
     const arm = new BoxGeometry(1.8, 0.08, 0.08).translate(0.9, POLE_H - 0.1, 0);
     const head = new BoxGeometry(0.6, 0.14, 0.28).translate(ARM_REACH, POLE_H - 0.18, 0);
     // Brightest under the lamp, fading to nothing at the edge.
@@ -168,225 +267,253 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     };
   }, [area]);
 
-  useEffect(() => {
-    if (!ready || !data) return;
-    const { world, rapier } = ctx;
-    const colliders: ReturnType<typeof world.createCollider>[] = [];
-    let built: (InstancedMesh | LineSegments)[] = [];
-    let frame = 0;
-    // City colliders reach the query pipeline a frame or two after "ready": wait until a ray hits.
-    const probe = () => {
-      const [x, z] = data.trees.length ? data.trees : data.lamps;
-      if (x !== undefined && groundAt(ctx, x, z) === undefined) {
-        frame = requestAnimationFrame(probe);
-        return;
+  const cells = useMemo(() => (data ? splitByTile(data) : undefined), [data]);
+  const drop = (id: string) => {
+    const c = built.current.get(id);
+    if (!c) return;
+    c.colliders?.clear(ctx.world);
+    for (const mesh of c.meshes) {
+      root.remove(mesh);
+      if (mesh instanceof LineSegments) mesh.geometry.dispose();
+      else {
+        if (mesh.userData.ownsGeometry) mesh.geometry.dispose();
+        mesh.dispose();
       }
-      built = build(data);
-      setMeshes(built);
-    };
-    frame = requestAnimationFrame(probe);
-    return () => {
-      cancelAnimationFrame(frame);
-      for (const c of colliders) world.removeCollider(c, false);
-      for (const mesh of built) {
-        if (mesh instanceof LineSegments) mesh.geometry.dispose();
-        else {
-          if (mesh.userData.ownsGeometry) mesh.geometry.dispose();
-          mesh.dispose();
-        }
-      }
-      setMeshes([]);
-    };
-
-    function build(data: PropsFile): (InstancedMesh | LineSegments)[] {
-      const o = new Object3D();
-      const m = new Matrix4();
-      const treeStep = 4 * QUALITY[quality].treeStride;
-
-      const lamps: [number, number, number, number, number][] = [];
-      for (let k = 0; k < data.lamps.length; k += 4) {
-        const [x, z, heading, arms] = data.lamps.slice(k, k + 4);
-        const y = groundAt(ctx, x, z);
-        if (y !== undefined) lamps.push([x, y, z, heading, arms]);
-      }
-      const trees: [number, number, number, number, number][] = [];
-      for (let k = 0; k < data.trees.length; k += treeStep) {
-        const [x, z, scale, variant] = data.trees.slice(k, k + 4);
-        const y = groundAt(ctx, x, z);
-        if (y !== undefined) trees.push([x, y, z, scale, variant]);
-      }
-
-      const poles = new InstancedMesh(parts.pole, parts.metal, lamps.length);
-      const armCount = lamps.reduce((n, l) => n + l[4], 0);
-      const armMesh = new InstancedMesh(parts.arm, parts.metal, armCount);
-      const heads = new InstancedMesh(parts.head, parts.lampHead, armCount);
-      const pools = new InstancedMesh(parts.pool, parts.poolMat, armCount);
-      pools.name = "lamp-pools";
-      let a = 0;
-      lamps.forEach(([x, y, z, heading, arms], i) => {
-        poles.setMatrixAt(i, m.makeTranslation(x, y, z));
-        for (let s = 0; s < arms; s++) {
-          o.position.set(x, y, z);
-          o.rotation.set(0, heading + s * Math.PI, 0);
-          o.updateMatrix();
-          armMesh.setMatrixAt(a, o.matrix);
-          heads.setMatrixAt(a, o.matrix);
-          // rotation.y turns +x to (cos, 0, -sin): the pool sits under the head.
-          const px = x + Math.cos(heading + s * Math.PI) * ARM_REACH, pz = z - Math.sin(heading + s * Math.PI) * ARM_REACH;
-          // At the highest surface under it, so a raised footpath or median doesn't cut it off.
-          let top = groundAt(ctx, px, pz) ?? y;
-          for (let k = 0; k < 6; k++) {
-            const g = groundAt(ctx, px + Math.cos(k) * 4, pz + Math.sin(k) * 4);
-            if (g !== undefined && g < top + 0.5) top = Math.max(top, g);
-          }
-          pools.setMatrixAt(a++, m.makeTranslation(px, top + 0.03, pz));
-        }
-        colliders.push(world.createCollider(rapier.ColliderDesc.cylinder(POLE_H / 2, 0.12).setTranslation(x, y + POLE_H / 2, z)));
-      });
-
-      const trunkItems: { matrix: Matrix4 }[] = [];
-      const crownItems: { matrix: Matrix4; color: Color }[] = [];
-      trees.forEach(([x, y, z, scale, variant], i) => {
-        o.position.set(x, y, z);
-        o.rotation.set(0, (x * 12.9898 + z * 78.233) % (2 * Math.PI), 0);
-        o.scale.setScalar(scale);
-        o.updateMatrix();
-        trunkItems.push({ matrix: o.matrix.clone() });
-        const [sx, sy, sz] = CROWN[variant] ?? CROWN[0];
-        o.position.y = y + (TRUNK_H + sy * 0.7) * scale;
-        o.scale.set(sx * scale, sy * scale, sz * scale);
-        o.updateMatrix();
-        crownItems.push({ matrix: o.matrix.clone(), color: LEAF[(i * 7 + variant) % LEAF.length] });
-        colliders.push(world.createCollider(rapier.ColliderDesc.cylinder((TRUNK_H * scale) / 2, 0.22 * scale).setTranslation(x, y + (TRUNK_H * scale) / 2, z)));
-      });
-
-      // Utility poles, and three sagging wires per span as one line mesh.
-      const poleData = data.poles ?? [];
-      const utility: { x: number; y: number; z: number; across: [number, number] }[] = [];
-      for (let k = 0; k < poleData.length; k += 3) {
-        const [x, z, heading] = poleData.slice(k, k + 3);
-        const y = groundAt(ctx, x, z) ?? Number.NaN;
-        // rotation.y turns +z to (sin, 0, cos): the cross-arm's direction.
-        utility.push({ x, y, z, across: [Math.sin(heading), Math.cos(heading)] });
-      }
-      const placed = utility.filter((u) => Number.isFinite(u.y));
-      const utilityMesh = new InstancedMesh(parts.utilityPole, parts.concrete, placed.length);
-      placed.forEach((u, i) => {
-        o.position.set(u.x, u.y, u.z);
-        o.rotation.set(0, Math.atan2(u.across[0], u.across[1]), 0);
-        o.scale.setScalar(1);
-        o.updateMatrix();
-        utilityMesh.setMatrixAt(i, o.matrix);
-        colliders.push(world.createCollider(rapier.ColliderDesc.cylinder(UTILITY_POLE_H / 2, 0.14).setTranslation(u.x, u.y + UTILITY_POLE_H / 2, u.z)));
-      });
-      const wirePts: number[] = [];
-      const wireData = data.wires ?? [];
-      for (let k = 0; k < wireData.length; k += 2) {
-        const a = utility[wireData[k]], b = utility[wireData[k + 1]];
-        if (!a || !b || !Number.isFinite(a.y) || !Number.isFinite(b.y)) continue;
-        // Keep wires from crossing when the two arms point opposite ways.
-        const flip = a.across[0] * b.across[0] + a.across[1] * b.across[1] < 0 ? -1 : 1;
-        const span = Math.hypot(b.x - a.x, b.z - a.z);
-        const sag = 0.012 * span;
-        for (const off of WIRE_OFFSETS) {
-          const ax = a.x + a.across[0] * off, az = a.z + a.across[1] * off, ay = a.y + UTILITY_POLE_H - 0.35;
-          const bx = b.x + b.across[0] * off * flip, bz = b.z + b.across[1] * off * flip, by = b.y + UTILITY_POLE_H - 0.35;
-          for (let t = 0; t < WIRE_SEGMENTS; t++) {
-            for (const f of [t / WIRE_SEGMENTS, (t + 1) / WIRE_SEGMENTS])
-              wirePts.push(ax + (bx - ax) * f, ay + (by - ay) * f - sag * 4 * f * (1 - f), az + (bz - az) * f);
-          }
-        }
-      }
-      const wireGeom = new BufferGeometry();
-      wireGeom.setAttribute("position", new Float32BufferAttribute(wirePts, 3));
-      wireGeom.computeBoundingSphere();
-      const wiresMesh = new LineSegments(wireGeom, parts.wireMat);
-      wiresMesh.matrixAutoUpdate = false;
-
-      pools.renderOrder = 1;
-      pools.visible = false;
-      // Roofs: heights come from citygen, so no raycasts.
-      const tankData = data.tanks ?? [];
-      const tankItems: { matrix: Matrix4 }[] = [];
-      for (let k = 0; k < tankData.length; k += 4) {
-        o.position.set(tankData[k], tankData[k + 1], tankData[k + 2]);
-        o.rotation.set(0, 0, 0);
-        o.scale.setScalar(tankData[k + 3]);
-        o.updateMatrix();
-        tankItems.push({ matrix: o.matrix.clone() });
-      }
-      const stairData = data.stairs ?? [];
-      const stairItems: { matrix: Matrix4 }[] = [];
-      for (let k = 0; k < stairData.length; k += 7) {
-        const [x, y, z, w, d, h, rot] = stairData.slice(k, k + 7);
-        o.position.set(x, y, z);
-        o.rotation.set(0, rot, 0);
-        o.scale.set(w, h, d);
-        o.updateMatrix();
-        stairItems.push({ matrix: o.matrix.clone() });
-      }
-
-      // Street vendors: dropped onto the ground, a collider round each stall.
-      const vendorItems: { matrix: Matrix4; kind: number; seed: number }[] = [];
-      const vd = data.vendors ?? [];
-      const q = new Quaternion();
-      for (let k = 0; k < vd.length; k += 4) {
-        const [x, z, heading, kind] = vd.slice(k, k + 4);
-        const y = groundAt(ctx, x, z);
-        if (y === undefined) continue;
-        o.position.set(x, y, z);
-        o.rotation.set(0, heading, 0);
-        o.scale.setScalar(1);
-        o.updateMatrix();
-        vendorItems.push({ matrix: o.matrix.clone(), kind, seed: k / 4 });
-        q.setFromEuler(o.rotation);
-        colliders.push(world.createCollider(rapier.ColliderDesc.cuboid(0.85, 0.6, 0.55).setTranslation(x, y + 0.6, z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })));
-      }
-      const vendorMeshes = vendorChunks(parts.vendorGeoms, parts.vendorMat, vendorItems);
-
-      const all = [
-        ...vendorMeshes,
-        poles,
-        armMesh,
-        heads,
-        pools,
-        utilityMesh,
-        ...chunked(parts.tank, parts.tankMat, tankItems),
-        ...chunked(parts.box, parts.plaster, stairItems),
-        ...chunked(parts.trunk, parts.bark, trunkItems),
-        ...chunked(parts.crown, parts.leaves, crownItems),
-      ];
-      for (const mesh of all) {
-        mesh.matrixAutoUpdate = false;
-        mesh.computeBoundingSphere();
-      }
-      return [...all, wiresMesh];
     }
-  }, [ready, data, ctx, parts, quality]);
+    built.current.delete(id);
+  };
+  // Start again from nothing when the props, the quality or the physics world change.
+  useEffect(
+    () => () => {
+      for (const id of [...built.current.keys()]) drop(id);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cells, quality, ctx],
+  );
 
-  // Lamps switch on at dusk.
+  // Follow the streamed tiles: drop the props of tiles that went, and build one arrived tile's a
+  // frame, once its colliders answer ray queries (a frame or two after they're added).
   useFrame(() => {
+    if (!ready || !cells) return;
+    for (const id of [...built.current.keys()]) if (!cityStream.tiles.has(id)) drop(id);
+    for (const b of built.current.values()) b.colliders?.update(ctx.world, playerPose.x, playerPose.z, cityStream.tileSize);
+    for (const id of cityStream.tiles) {
+      if (built.current.has(id)) continue;
+      const cell = cells.get(id);
+      if (!cell) {
+        built.current.set(id, { meshes: [] });
+        continue;
+      }
+      if (groundAt(ctx, cell.probe[0], cell.probe[1]) === undefined) continue;
+      const [i, j] = id.split("_").map(Number);
+      const b = build(cell.data, { i, j });
+      built.current.set(id, b);
+      for (const mesh of b.meshes) root.add(mesh);
+      break;
+    }
+  });
+
+  function build(data: PropsFile, tile: { i: number; j: number }): Built {
+    const { rapier } = ctx;
+    const descs: ColliderDesc[] = [];
+    const o = new Object3D();
+    const m = new Matrix4();
+    const treeStep = 4 * QUALITY[quality].treeStride;
+
+    const lamps: [number, number, number, number, number][] = [];
+    for (let k = 0; k < data.lamps.length; k += 4) {
+      const [x, z, heading, arms] = data.lamps.slice(k, k + 4);
+      const y = groundAt(ctx, x, z);
+      if (y !== undefined) lamps.push([x, y, z, heading, arms]);
+    }
+    const trees: [number, number, number, number, number][] = [];
+    for (let k = 0; k < data.trees.length; k += treeStep) {
+      const [x, z, scale, variant] = data.trees.slice(k, k + 4);
+      const y = groundAt(ctx, x, z);
+      if (y !== undefined) trees.push([x, y, z, scale, variant]);
+    }
+
+    const poles = new InstancedMesh(parts.pole, parts.metal, lamps.length);
+    const armCount = lamps.reduce((n, l) => n + l[4], 0);
+    const armMesh = new InstancedMesh(parts.arm, parts.metal, armCount);
+    const heads = new InstancedMesh(parts.head, parts.lampHead, armCount);
+    const pools = new InstancedMesh(parts.pool, parts.poolMat, armCount);
+    pools.name = "lamp-pools";
+    let a = 0;
+    lamps.forEach(([x, y, z, heading, arms], i) => {
+      poles.setMatrixAt(i, m.makeTranslation(x, y, z));
+      for (let s = 0; s < arms; s++) {
+        o.position.set(x, y, z);
+        o.rotation.set(0, heading + s * Math.PI, 0);
+        o.updateMatrix();
+        armMesh.setMatrixAt(a, o.matrix);
+        heads.setMatrixAt(a, o.matrix);
+        // rotation.y turns +x to (cos, 0, -sin): the pool sits under the head.
+        const px = x + Math.cos(heading + s * Math.PI) * ARM_REACH,
+          pz = z - Math.sin(heading + s * Math.PI) * ARM_REACH;
+        // At the highest surface under it, so a raised footpath or median doesn't cut it off.
+        let top = groundAt(ctx, px, pz) ?? y;
+        for (let k = 0; k < 6; k++) {
+          const g = groundAt(ctx, px + Math.cos(k) * 4, pz + Math.sin(k) * 4);
+          if (g !== undefined && g < top + 0.5) top = Math.max(top, g);
+        }
+        pools.setMatrixAt(a++, m.makeTranslation(px, top + 0.03, pz));
+      }
+      descs.push(rapier.ColliderDesc.cylinder(POLE_H / 2, 0.12).setTranslation(x, y + POLE_H / 2, z));
+    });
+
+    const trunkItems: { matrix: Matrix4 }[] = [];
+    const crownItems: { matrix: Matrix4; color: Color }[] = [];
+    trees.forEach(([x, y, z, scale, variant], i) => {
+      o.position.set(x, y, z);
+      o.rotation.set(0, (x * 12.9898 + z * 78.233) % (2 * Math.PI), 0);
+      o.scale.setScalar(scale);
+      o.updateMatrix();
+      trunkItems.push({ matrix: o.matrix.clone() });
+      const [sx, sy, sz] = CROWN[variant] ?? CROWN[0];
+      o.position.y = y + (TRUNK_H + sy * 0.7) * scale;
+      o.scale.set(sx * scale, sy * scale, sz * scale);
+      o.updateMatrix();
+      crownItems.push({ matrix: o.matrix.clone(), color: LEAF[(i * 7 + variant) % LEAF.length] });
+      descs.push(rapier.ColliderDesc.cylinder((TRUNK_H * scale) / 2, 0.22 * scale).setTranslation(x, y + (TRUNK_H * scale) / 2, z));
+    });
+
+    // Utility poles, and three sagging wires per span as one line mesh.
+    const poleData = data.poles ?? [];
+    const utility: { x: number; y: number; z: number; across: [number, number] }[] = [];
+    for (let k = 0; k < poleData.length; k += 3) {
+      const [x, z, heading] = poleData.slice(k, k + 3);
+      const y = groundAt(ctx, x, z) ?? Number.NaN;
+      // rotation.y turns +z to (sin, 0, cos): the cross-arm's direction.
+      utility.push({ x, y, z, across: [Math.sin(heading), Math.cos(heading)] });
+    }
+    const placed = utility.filter((u) => Number.isFinite(u.y));
+    const utilityMesh = new InstancedMesh(parts.utilityPole, parts.concrete, placed.length);
+    placed.forEach((u, i) => {
+      o.position.set(u.x, u.y, u.z);
+      o.rotation.set(0, Math.atan2(u.across[0], u.across[1]), 0);
+      o.scale.setScalar(1);
+      o.updateMatrix();
+      utilityMesh.setMatrixAt(i, o.matrix);
+      descs.push(rapier.ColliderDesc.cylinder(UTILITY_POLE_H / 2, 0.14).setTranslation(u.x, u.y + UTILITY_POLE_H / 2, u.z));
+    });
+    const wirePts: number[] = [];
+    const wireData = data.wires ?? [];
+    for (let k = 0; k < wireData.length; k += 2) {
+      const a = utility[wireData[k]],
+        b = utility[wireData[k + 1]];
+      if (!a || !b || !Number.isFinite(a.y) || !Number.isFinite(b.y)) continue;
+      // Keep wires from crossing when the two arms point opposite ways.
+      const flip = a.across[0] * b.across[0] + a.across[1] * b.across[1] < 0 ? -1 : 1;
+      const span = Math.hypot(b.x - a.x, b.z - a.z);
+      const sag = 0.012 * span;
+      for (const off of WIRE_OFFSETS) {
+        const ax = a.x + a.across[0] * off,
+          az = a.z + a.across[1] * off,
+          ay = a.y + UTILITY_POLE_H - 0.35;
+        const bx = b.x + b.across[0] * off * flip,
+          bz = b.z + b.across[1] * off * flip,
+          by = b.y + UTILITY_POLE_H - 0.35;
+        for (let t = 0; t < WIRE_SEGMENTS; t++) {
+          for (const f of [t / WIRE_SEGMENTS, (t + 1) / WIRE_SEGMENTS]) wirePts.push(ax + (bx - ax) * f, ay + (by - ay) * f - sag * 4 * f * (1 - f), az + (bz - az) * f);
+        }
+      }
+    }
+    const wireGeom = new BufferGeometry();
+    wireGeom.setAttribute("position", new Float32BufferAttribute(wirePts, 3));
+    wireGeom.computeBoundingSphere();
+    const wiresMesh = new LineSegments(wireGeom, parts.wireMat);
+    wiresMesh.matrixAutoUpdate = false;
+
+    pools.renderOrder = 1;
+    pools.visible = false;
+    // Roofs: heights come from citygen, so no raycasts.
+    const tankData = data.tanks ?? [];
+    const tankItems: { matrix: Matrix4 }[] = [];
+    for (let k = 0; k < tankData.length; k += 4) {
+      o.position.set(tankData[k], tankData[k + 1], tankData[k + 2]);
+      o.rotation.set(0, 0, 0);
+      o.scale.setScalar(tankData[k + 3]);
+      o.updateMatrix();
+      tankItems.push({ matrix: o.matrix.clone() });
+    }
+    const stairData = data.stairs ?? [];
+    const stairItems: { matrix: Matrix4 }[] = [];
+    for (let k = 0; k < stairData.length; k += 7) {
+      const [x, y, z, w, d, h, rot] = stairData.slice(k, k + 7);
+      o.position.set(x, y, z);
+      o.rotation.set(0, rot, 0);
+      o.scale.set(w, h, d);
+      o.updateMatrix();
+      stairItems.push({ matrix: o.matrix.clone() });
+    }
+
+    // Street vendors: dropped onto the ground, a collider round each stall.
+    const vendorItems: { matrix: Matrix4; kind: number; seed: number }[] = [];
+    const vd = data.vendors ?? [];
+    const q = new Quaternion();
+    for (let k = 0; k < vd.length; k += 4) {
+      const [x, z, heading, kind] = vd.slice(k, k + 4);
+      const y = groundAt(ctx, x, z);
+      if (y === undefined) continue;
+      o.position.set(x, y, z);
+      o.rotation.set(0, heading, 0);
+      o.scale.setScalar(1);
+      o.updateMatrix();
+      vendorItems.push({ matrix: o.matrix.clone(), kind, seed: k / 4 });
+      q.setFromEuler(o.rotation);
+      descs.push(
+        rapier.ColliderDesc.cuboid(0.85, 0.6, 0.55)
+          .setTranslation(x, y + 0.6, z)
+          .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }),
+      );
+    }
+    const vendorMeshes = vendorChunks(parts.vendorGeoms, parts.vendorMat, vendorItems);
+
+    const all = [
+      ...vendorMeshes,
+      poles,
+      armMesh,
+      heads,
+      pools,
+      utilityMesh,
+      ...chunked(parts.tank, parts.tankMat, tankItems),
+      ...chunked(parts.box, parts.plaster, stairItems),
+      ...chunked(parts.trunk, parts.bark, trunkItems),
+      ...chunked(parts.crown, parts.leaves, crownItems),
+    ];
+    // A mesh with nothing in it still costs a draw call, and most tiles lack one kind or another.
+    const filled = all.filter((mesh) => mesh.count > 0);
+    for (const mesh of filled) {
+      mesh.matrixAutoUpdate = false;
+      mesh.computeBoundingSphere();
+    }
+    for (const mesh of all) if (mesh.count === 0) mesh.dispose();
+    const meshes: Built["meshes"] = filled;
+    if (wiresMesh.geometry.getAttribute("position")?.count) {
+      wiresMesh.geometry.computeBoundingSphere();
+      meshes.push(wiresMesh);
+    }
+    else wiresMesh.geometry.dispose();
+    return { meshes, colliders: new NearColliders(tile, new Map(descs.map((d, k) => [k, d]))) };
+  }
+
+  // Lamps switch on at dusk. Chunks wholly beyond the fog are hidden, and the slim props (poles,
+  // wires, stalls: a pixel or two wide out there) beyond SLIM_PROPS_M.
+  useFrame(({ camera, scene }) => {
     const on = Math.max(0, (nightUniform.value - 0.25) / 0.75);
     parts.lampHead.emissiveIntensity = on * 3;
     parts.poolMat.opacity = on * 0.32;
-    for (const mesh of meshes) if (mesh.name === "lamp-pools") mesh.visible = on > 0.01;
-  });
-
-  // Hide prop chunks wholly beyond the fog.
-  useFrame(({ camera, scene }) => {
     const far = scene.fog instanceof Fog ? scene.fog.far : Infinity;
-    for (const mesh of meshes) {
-      if (!(mesh instanceof InstancedMesh) || !mesh.userData.chunk || !mesh.boundingSphere) continue;
-      const c = mesh.boundingSphere.center;
-      mesh.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) - mesh.boundingSphere.radius < far;
-    }
+    for (const c of built.current.values())
+      for (const mesh of c.meshes) {
+        const sphere = mesh.geometry.boundingSphere && mesh instanceof LineSegments ? mesh.geometry.boundingSphere : (mesh as InstancedMesh).boundingSphere;
+        if (!sphere) continue;
+        const pool = mesh.name === "lamp-pools";
+        const reach = (mesh.userData.chunk && mesh.name !== "vendors") || pool ? far : Math.min(far, SLIM_PROPS_M);
+        mesh.visible = (!pool || on > 0.01) && Math.hypot(sphere.center.x - camera.position.x, sphere.center.z - camera.position.z) - sphere.radius < reach;
+      }
   });
 
-  return (
-    <>
-      {meshes.map((mesh) => (
-        <primitive key={mesh.uuid} object={mesh} />
-      ))}
-    </>
-  );
+  return <primitive object={root} />;
 }

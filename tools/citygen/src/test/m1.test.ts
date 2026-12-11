@@ -302,6 +302,28 @@ suite("M1 build on real data", () => {
     expect(manifest.stats.tileBytes).toBeLessThan(4e6);
   });
 
+  it("raises the Metro from OSM: both tracks well above the road, stations on them", async () => {
+    const { metro, terrain } = await get();
+    const orange = metro.lines.find((l) => /orange/i.test(l.name));
+    expect(orange?.tracks.length).toBe(2);
+    for (const t of orange!.tracks)
+      for (let k = 0; k < t.length; k += 3) {
+        // y is the rail top over smoothed ground: well clear of the road (and its flyovers) below.
+        const clearance = t[k + 1] - terrain.groundAt(t[k], -t[k + 2]);
+        expect(clearance).toBeGreaterThan(8);
+        expect(clearance).toBeLessThan(25);
+      }
+    // Zero Mile, and Sitabuldi (the interchange, on both lines), from OSM's names.
+    const names = metro.stations.map((s) => s.name);
+    expect(names.sort()).toEqual(["Sitabuldi", "Sitabuldi", "Zero Mile"]);
+    expect(new Set(metro.stations.filter((s) => s.name === "Sitabuldi").map((s) => s.line)).size).toBe(2);
+    for (const s of metro.stations) {
+      const line = metro.lines.find((l) => l.name === s.line)!;
+      const d = Math.min(...line.tracks.flatMap((t) => Array.from({ length: t.length / 3 }, (_, k) => Math.hypot(t[k * 3] - s.x, t[k * 3 + 2] - s.z))));
+      expect(d).toBeLessThan(6);
+    }
+  });
+
   it("builds the same files every time from the same cache", async () => {
     const a = await get();
     const b = await build(areaDef, readRaw("m1", date!), { write: false });

@@ -4,6 +4,7 @@
 //   props.json      street lights and trees
 //   tiles/<i>_<j>.glb
 
+import { buildMetro, type MetroFile } from "./metro.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -33,6 +34,7 @@ export interface BuildResult {
   sink: TileSink;
   footprints: Footprint[];
   props: Props;
+  metro: MetroFile;
   manifest: Manifest;
 }
 
@@ -52,6 +54,9 @@ export interface Manifest {
   walkgraph?: { url: string; bytes: number; sha256: string };
   /** Street lights and trees placed by rule (props.ts). */
   props?: { url: string; bytes: number; sha256: string };
+  metro?: { url: string; bytes: number; sha256: string };
+  /** OSM's named neighbourhoods (place=suburb, neighbourhood, quarter, locality), for the HUD: game x, z. */
+  places?: { name: string; x: number; z: number }[];
   source: { osmDate: string; osmTimestamp?: string; hashes: Record<string, string>; dem: string; demDatumM: number };
   stats: Record<string, number>;
   attribution: string[];
@@ -59,35 +64,70 @@ export interface Manifest {
 
 const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 
-export async function build(area: Area, raw: RawData, opts: { write?: boolean } = {}): Promise<BuildResult> {
+export async function build(area: Area, raw: RawData, opts: { write?: boolean; log?: boolean } = {}): Promise<BuildResult> {
+  // Each stage's time, for big areas.
+  let tStage = performance.now();
+  const stage = (label: string) => {
+    if (opts.log) console.log(`  ${label}: ${((performance.now() - tStage) / 1000).toFixed(1)} s`);
+    tStage = performance.now();
+  };
   const net = buildNetwork(raw.osm, area.proj);
+  stage("net");
   const terrain = buildTerrain(raw.dem, area.proj, area.rect);
+  stage("terrain");
   const regions = groundRegions(net);
+  stage("regions");
   terrain.flattenUnder(regions.paved);
+  stage("flatten");
 
   const sink = new TileSink(area.tileSizeM, area.rect);
   emitTerrain(sink, terrain);
+  stage("emitTerrain");
   const cover = parksAndWater(raw.osm, net.osmPos);
+  stage("cover");
   emitLandcover(sink, terrain, cover, regions.paved);
+  stage("emitLandcover");
   emitFlat(sink, terrain, regions.carriageway, "asphalt", 0);
+  stage("emitFlat");
   emitFlat(sink, terrain, regions.footpath, "footpath", FOOTPATH_HEIGHT_M);
+  stage("emitFlat");
   emitWalls(sink, terrain, regions.footpath, "kerb", FOOTPATH_HEIGHT_M);
+  stage("emitWalls");
   emitFlat(sink, terrain, regions.median, "median", MEDIAN_HEIGHT_M);
+  stage("emitFlat");
   emitWalls(sink, terrain, regions.median, "kerb", MEDIAN_HEIGHT_M);
+  stage("emitWalls");
   emitRaised(sink, terrain, net);
+  stage("emitRaised");
   emitMarkings(sink, terrain, net);
+  stage("emitMarkings");
   const { footprints, stats: buildingStats } = collectBuildings(raw, area.proj, net.osmPos, cover.ways, regions.paved, area.landmarks);
+  stage("footprints");
   const shops = collectShops(raw.osm, raw.places?.places, area.proj);
+  stage("shops");
   const r = area.rect;
   const shopsInArea = shops.filter(({ at: [x, y] }) => x >= r.minX && x <= r.maxX && y >= r.minY && y <= r.maxY);
   const { buildings, shopWalls, realShops, roof } = emitBuildings(sink, terrain, footprints, net.edges, shops);
+  stage("buildings");
 
   const props = { ...placeProps(net, regions, footprints, cover, area.rect, area.landmarks, raw.landcover && { ...raw.landcover, proj: area.proj }), ...roof };
+  stage("props");
   const busStops = raw.osm.elements
     .filter((e) => e.type === "node" && e.lat !== undefined && (e.tags?.highway === "bus_stop" || (e.tags?.public_transport === "platform" && e.tags?.bus === "yes")))
     .map((e) => area.proj.toLocal(e.lat!, e.lon!));
   const graph = buildLaneGraph(net, terrain, busStops);
+  stage("graph");
+  const metro = buildMetro(raw.osm, area.proj, terrain, area.rect);
+  stage("metro");
   const walk = buildWalkGraph(net, terrain, regions.carriageway);
+  stage("walk");
+  const places = raw.osm.elements
+    .filter((e) => e.type === "node" && e.lat !== undefined && ["suburb", "neighbourhood", "quarter", "locality"].includes(e.tags?.place ?? "") && (e.tags?.["name:en"] ?? e.tags?.name))
+    .map((e) => {
+      const [x, y] = area.proj.toLocal(e.lat!, e.lon!);
+      return { name: (e.tags!["name:en"] ?? e.tags!.name)!, x: Math.round(x), z: Math.round(-y) };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name) || a.x - b.x);
   const outDir = join(OUT_ROOT, area.id);
   const T = area.tileSizeM;
 
@@ -100,6 +140,7 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
     bounds: { minX: area.rect.minX, maxX: area.rect.maxX, minZ: -area.rect.maxY, maxZ: -area.rect.minY },
     tileSize: T,
     tiles: [],
+    places,
     shopCategories: [...SHOP_CATEGORIES],
     roadgraph: { url: "roadgraph.json", bytes: 0, sha256: "" },
     walkgraph: { url: "walkgraph.json", bytes: 0, sha256: "" },
@@ -139,6 +180,9 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
       parked: props.parked.length / 4,
       roofTanks: roof.tanks.length / 4,
       stairRooms: roof.stairs.length / 7,
+      // Points are about 10 m apart.
+      metroTrackKm: Math.round(metro.lines.reduce((n, l) => n + l.tracks.reduce((m, t) => m + t.length / 3, 0), 0) / 10) / 10,
+      metroStations: metro.stations.length,
     },
     attribution: [
       "Map data © OpenStreetMap contributors (ODbL)",
@@ -180,6 +224,8 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
   const walkJson = JSON.stringify(walk);
   manifest.walkgraph = { url: "walkgraph.json", bytes: walkJson.length, sha256: sha(walkJson) };
   manifest.roadgraph = { url: "roadgraph.json", bytes: graphJson.length, sha256: sha(graphJson) };
+  const metroJson = JSON.stringify(metro);
+  manifest.metro = { url: "metro.json", bytes: metroJson.length, sha256: sha(metroJson) };
   const propsJson = JSON.stringify(props);
   manifest.props = { url: "props.json", bytes: propsJson.length, sha256: sha(propsJson) };
   manifest.stats.triangles = totalTris;
@@ -188,7 +234,8 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
     writeFileSync(join(outDir, "roadgraph.json"), graphJson);
     writeFileSync(join(outDir, "walkgraph.json"), walkJson);
     writeFileSync(join(outDir, "props.json"), propsJson);
+    writeFileSync(join(outDir, "metro.json"), metroJson);
     writeFileSync(join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2));
   }
-  return { net, terrain, regions, graph, walk, sink, footprints, props, manifest };
+  return { net, terrain, regions, graph, walk, sink, footprints, props, metro, manifest };
 }

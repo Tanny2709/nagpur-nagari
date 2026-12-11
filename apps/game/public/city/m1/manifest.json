@@ -339,7 +339,7 @@
       "j": 1,
       "url": "tiles/0_1.glb",
       "bytes": 95700,
-      "sha256": "390cc35aa72f4114a9b34fe4f7b6657ca6ea14f809849bcdfccb329478ddcf37",
+      "sha256": "f68c82a27addaefb00576b40264e3f490a93f928135d7f58e8458963b9eec20b",
       "triangles": 12514,
       "materials": [
         "asphalt",
@@ -391,8 +391,8 @@
       "i": 1,
       "j": -3,
       "url": "tiles/1_-3.glb",
-      "bytes": 131332,
-      "sha256": "e8b6c5d5c44780a7ad617a76a6dcb0e287f83e1f040b49a2bf4416f45cf87e69",
+      "bytes": 131328,
+      "sha256": "25b2434e82ddba8059fa590fe6d5ba491e9f370221af5dfb1dc086baf58f96c8",
       "triangles": 12759,
       "materials": [
         "asphalt",
@@ -442,7 +442,7 @@
       "j": 1,
       "url": "tiles/1_1.glb",
       "bytes": 110356,
-      "sha256": "40b3a87f73fc51267c1a33f40811fcadfe4ae0b4350c6c16d20981b1d9e5f1a6",
+      "sha256": "8df4b5d60801a38f56d21ab98fbce8fa445681d86dbecb9ec9712e42016fa197",
       "triangles": 12661,
       "materials": [
         "asphalt",
@@ -458,6 +458,7 @@
       ]
     }
   ],
+  "places": [],
   "shopCategories": [
     "general",
     "clothing",
@@ -528,8 +529,10 @@
     "parked": 537,
     "roofTanks": 1085,
     "stairRooms": 392,
+    "metroTrackKm": 4.8,
+    "metroStations": 3,
     "triangles": 275992,
-    "tileBytes": 2183128
+    "tileBytes": 2183124
   },
   "attribution": [
     "Map data © OpenStreetMap contributors (ODbL)",
@@ -539,6 +542,11 @@
     "Land cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0)",
     "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved"
   ],
+  "metro": {
+    "url": "metro.json",
+    "bytes": 9365,
+    "sha256": "5a9054816da737322bd4c1f3ac79295e4e881d4f27815b45838391bc9805381a"
+  },
   "props": {
     "url": "props.json",
     "bytes": 180019,

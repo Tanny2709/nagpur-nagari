@@ -7,6 +7,7 @@
 // Like the traffic, only the streets round the player are peopled: walkers who drift too far
 // away come back somewhere out of sight.
 
+import { NearPicker } from "./nearPick";
 import { mulberry32 } from "../game/math";
 import { isGreen, type RoadGraph } from "./trafficSim";
 
@@ -86,6 +87,7 @@ export class WalkSim {
   private len: number[];
   private at = new Map<number, number[]>(); // node -> links touching it
   private mid: [number, number][];
+  private near: NearPicker;
   /** Crossings at signals: the lanes into the junction from the road crossed. */
   private redFor = new Map<number, { sig: RoadGraph["signals"][number]; lanes: number[] }>();
   private rand: () => number;
@@ -105,6 +107,7 @@ export class WalkSim {
       const p = l.pts[Math.floor(l.pts.length / 2)];
       return [p[0], p[2]];
     });
+    this.near = new NearPicker(this.mid);
     g.links.forEach((l, i) => {
       for (const n of [l.a, l.b]) {
         const list = this.at.get(n) ?? [];
@@ -135,7 +138,8 @@ export class WalkSim {
   /** A walker on a random footpath (out of the observer's sight, if one is given). */
   private spawn(obs: WalkObserver | undefined, hidden = true): Walker | undefined {
     for (let attempt = 0; attempt < 40; attempt++) {
-      const link = Math.floor(this.rand() * this.g.links.length);
+      // Near the observer when there is one (most of a big city is far off), else anywhere.
+      const link = (obs && attempt < 35 ? this.near.pick(obs.x, obs.z, ACTIVE_M, this.rand) : undefined) ?? Math.floor(this.rand() * this.g.links.length);
       const kind = this.g.links[link].kind;
       if (this.rand() * 1.0001 > (SPAWN_WEIGHT[kind] ?? 0)) continue;
       if (this.len[link] < 2) continue;

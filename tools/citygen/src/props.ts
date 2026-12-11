@@ -5,6 +5,7 @@
 // lamps are placed by rule, not where real ones stand. Written to props.json; the game
 // instances them and drops each onto the ground with a raycast.
 
+import { PointGrid } from "./geom/pointGrid.ts";
 import type { Landmark } from "./areas.ts";
 import type { Projection, XY } from "./geo.ts";
 import { LandCover, type LandcoverMeta, landcoverSampler } from "./fetch-landcover.ts";
@@ -168,15 +169,15 @@ export function placeProps(
   // Exact, for the few hundred lamps and poles: the 1 m mask misses slivers of road.
   const onRoad = (p: XY) => [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].some(([dx, dy]) => pointInRegion([p[0] + dx, p[1] + dy], regions.carriageway));
   const inside = (p: XY) => p[0] >= rect.minX && p[0] < rect.maxX && p[1] >= rect.minY && p[1] < rect.maxY;
-  const junctions = [...net.nodes.values()].filter((n) => new Set(n.edges).size >= 3).map((n) => n.p);
-  const nearJunction = (p: XY) => junctions.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < LAMP_JUNCTION_CLEAR_M);
+  const junctions = PointGrid.of([...net.nodes.values()].filter((n) => new Set(n.edges).size >= 3).map((n) => n.p));
+  const nearJunction = (p: XY) => junctions.near(p, LAMP_JUNCTION_CLEAR_M);
   const r2 = (v: number) => Math.round(v * 100) / 100;
 
   // --- street lights ---
   const lamps: number[] = [];
-  const lampAt: XY[] = [];
+  const lampAt = new PointGrid();
   const addLamp = (p: XY, heading: number, arms: number) => {
-    if (!inside(p) || lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < LAMP_SPACING_M / 3)) return;
+    if (!inside(p) || lampAt.near(p, LAMP_SPACING_M / 3)) return;
     lampAt.push(p);
     // Game coordinates: z = -north.
     lamps.push(r2(p[0]), r2(-p[1]), r2(heading), arms);
@@ -209,7 +210,7 @@ export function placeProps(
   // --- utility poles and wires, along one side of each side street ---
   const poles: number[] = [];
   const wires: number[] = [];
-  const poleAt: XY[] = [];
+  const poleAt = new PointGrid();
   for (const e of net.edges) {
     if (!e.p.drivable || !POLE_STREETS.has(e.p.highway) || isRaised(e)) continue;
     let prev = -1;
@@ -224,8 +225,8 @@ export function placeProps(
         !(mask.at(q[0], q[1]) & (BUILT | WATER | RESERVED)) &&
         mask.clear(q[0], q[1], 0.4, ROAD) &&
         !onRoad(q) &&
-        !lampAt.some((l) => Math.hypot(l[0] - q[0], l[1] - q[1]) < 4) &&
-        !poleAt.some((l) => Math.hypot(l[0] - q[0], l[1] - q[1]) < 10);
+        !lampAt.near(q, 4) &&
+        !poleAt.near(q, 10);
       if (!ok) continue;
       const idx = poleAt.length;
       poleAt.push(q);
@@ -253,12 +254,13 @@ export function placeProps(
   for (let i = 0; i < poleAt.length; i++) {
     if (degree[i] >= 2) continue;
     const near = poleAt
-      .map((q, j) => ({ j, d: Math.hypot(q[0] - poleAt[i][0], q[1] - poleAt[i][1]) }))
+      .around(poleAt.get(i), JOIN_MAX_M + 1e-6)
+      .map((j) => ({ j, d: Math.hypot(poleAt.get(j)[0] - poleAt.get(i)[0], poleAt.get(j)[1] - poleAt.get(i)[1]) }))
       .filter(({ j, d }) => j !== i && d <= JOIN_MAX_M && degree[j] < 3 && !linked.has(`${i},${j}`))
       .sort((a, b) => a.d - b.d);
     for (const { j } of near) {
       if (degree[i] >= 2) break;
-      if (overBuilding(poleAt[i], poleAt[j])) continue;
+      if (overBuilding(poleAt.get(i), poleAt.get(j))) continue;
       wires.push(i, j);
       linked.add(`${i},${j}`).add(`${j},${i}`);
       degree[i]++;
@@ -268,7 +270,7 @@ export function placeProps(
 
   // --- street vendors, by the footpaths of busy streets ---
   const vendors: number[] = [];
-  const vendorAt: XY[] = [];
+  const vendorAt = new PointGrid();
   const shopCentres = footprints.filter((f) => f.commercial).map((f) => {
     const pts = f.polys.flatMap((p) => p.outer);
     return [pts.reduce((a, q) => a + q[0], 0) / pts.length, pts.reduce((a, q) => a + q[1], 0) / pts.length] as XY;
@@ -284,10 +286,10 @@ export function placeProps(
     return false;
   };
   const crowded = (p: XY) =>
-    vendorAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < VENDOR_SPACING_M) ||
-    lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 2) ||
-    poleAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 2) ||
-    junctions.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < VENDOR_JUNCTION_CLEAR_M);
+    vendorAt.near(p, VENDOR_SPACING_M) ||
+    lampAt.near(p, 2) ||
+    poleAt.near(p, 2) ||
+    junctions.near(p, VENDOR_JUNCTION_CLEAR_M);
   let vseed = 7;
   for (const e of net.edges) {
     if (!e.p.drivable || !VENDOR_STREETS.has(e.p.highway) || isRaised(e)) continue;
@@ -318,7 +320,7 @@ export function placeProps(
 
   // --- parked vehicles: cars and autos along the shoulder, rows of two-wheelers outside shops ---
   const parked: number[] = [];
-  const parkedAt: XY[] = [];
+  const parkedAt = new PointGrid();
   /** Whether a vehicle of half-size (hl, hw) centred at c, pointing along dir, is on open ground. */
   const fits = (c: XY, dir: XY, hl: number, hw: number) => {
     for (let a = -hl; a <= hl + 1e-6; a += hl / Math.max(1, Math.round(hl / 0.7)))
@@ -329,11 +331,11 @@ export function placeProps(
     return true;
   };
   const taken = (p: XY, r: number) =>
-    parkedAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r) ||
-    vendorAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r + 1.5) ||
-    lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.5) ||
-    poleAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.5) ||
-    junctions.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < PARK_JUNCTION_CLEAR_M);
+    parkedAt.near(p, r) ||
+    vendorAt.near(p, r + 1.5) ||
+    lampAt.near(p, 1.5) ||
+    poleAt.near(p, 1.5) ||
+    junctions.near(p, PARK_JUNCTION_CLEAR_M);
   const addParked = (c: XY, facing: XY, kind: number) => {
     parkedAt.push(c);
     parked.push(r2(c[0]), r2(-c[1]), r2(Math.atan2(-facing[0], facing[1])), kind);
@@ -387,10 +389,10 @@ export function placeProps(
     const [i, j] = [Math.floor(p[0] / 8), Math.floor(p[1] / 8)];
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (const q of grid.get(`${i + di},${j + dj}`) ?? []) if (Math.hypot(q[0] - p[0], q[1] - p[1]) < d) return true;
     return (
-      lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3) ||
-      poleAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3) ||
-      vendorAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3) ||
-      parkedAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)
+      lampAt.near(p, 3) ||
+      poleAt.near(p, 3) ||
+      vendorAt.near(p, 3) ||
+      parkedAt.near(p, 3)
     );
   };
   const addTree = (p: XY, seed: number) => {

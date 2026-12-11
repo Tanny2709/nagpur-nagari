@@ -4,6 +4,8 @@
 //   people=N     N pedestrians instead of the preset's number (0 for none, max 1000)
 //   at=x,z,b     start on foot at game (x, z), facing compass bearing b degrees (0 north, 90 east)
 //   time=H       start the clock at hour H (e.g. 20.5 for 8:30 pm)
+//   area=m1      load that citygen area instead of the first built one in config CITY_AREAS
+//   quality=Q    play at preset Q (low, medium, high) this time, whatever the saved setting
 
 const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
 
@@ -22,6 +24,9 @@ export const TRAFFIC_COUNT = Number.isFinite(traffic) ? Math.max(0, Math.min(100
 const people = Number.parseInt(params.get("people") ?? "", 10);
 /** Pedestrian count from ?people=, overriding the quality preset's. */
 export const PEOPLE_COUNT = Number.isFinite(people) ? Math.max(0, Math.min(1000, people)) : undefined;
+export const AREA = /^[a-z0-9_-]+$/i.test(params.get("area") ?? "") ? params.get("area")! : undefined;
+const quality = params.get("quality");
+export const QUALITY_OVERRIDE = quality === "low" || quality === "medium" || quality === "high" ? quality : undefined;
 
 /**
  * Per-frame budgets for Medium on a mid-range phone (plan R3, R6). CI fails above these

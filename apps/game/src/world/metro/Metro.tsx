@@ -1,0 +1,366 @@
+// Nagpur Metro: the elevated viaduct along citygen's metro.json tracks, its piers, the stations,
+// and trains running to the timetable in track.ts.
+//
+// All placeholder geometry (art comes later, plan D2). The viaduct is a U-girder per track,
+// built in 250 m chunks so those off screen or beyond the fog are skipped. Piers reach well
+// below any ground, so they need no ground probe. Piers and station columns have colliders.
+// TODO-VERIFY: station size and look (Nagpur's stations each have their own design).
+
+import { useFrame } from "@react-three/fiber";
+import { useRapier } from "@react-three/rapier";
+import { useEffect, useMemo, useState } from "react";
+import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Fog, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { dayClock } from "../sky";
+import { COACH_GAP_M, COACH_M, COACHES, type MetroFile, Run, runningTracks, type Track, trainsOut } from "./track";
+
+const CHUNK_M = 250;
+const PIER_EVERY_M = 30;
+/** Pier tops sit this far under the rail, and reach this far below it. */
+const PIER_TOP = 2.0;
+const PIER_DEPTH = 45;
+/** Station platform length and the roof's height over the rail. */
+const STATION_M = 70;
+const ROOF_Y = 6.5;
+
+const CONCRETE = new Color("#b9b4aa");
+const CONCRETE_DARK = new Color("#8f8a80");
+const RAIL = new Color("#3b3733");
+const UP = new Vector3(0, 1, 0);
+
+/** Fetches /city/<area>/metro.json, or undefined for an area without one. */
+async function loadMetro(area: string): Promise<MetroFile | undefined> {
+  const res = await fetch(`/city/${area}/metro.json`);
+  if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) return undefined;
+  return res.json();
+}
+
+/** Cross-section of a track's U-girder, (across, up) from the rail top's centre, as quads in order. */
+const GIRDER: [number, number][] = [
+  [-2.2, 0.9],
+  [-2.2, -PIER_TOP],
+  [2.2, -PIER_TOP],
+  [2.2, 0.9],
+  [1.95, 0.9],
+  [1.95, -0.3],
+  [-1.95, -0.3],
+  [-1.95, 0.9],
+];
+
+/** The viaduct along one track, as flat-shaded quads with vertex colours, chunked by position. */
+function viaduct(t: Track, chunks: Map<string, number[][]>) {
+  const p = t.pts;
+  const put = (x: number, z: number) => {
+    const key = `${Math.floor(x / CHUNK_M)},${Math.floor(z / CHUNK_M)}`;
+    let c = chunks.get(key);
+    if (!c) chunks.set(key, (c = [[], []]));
+    return c;
+  };
+  const across = (i: number): [number, number] => {
+    const a = Math.max(0, i - 1),
+      b = Math.min(t.n - 1, i + 1);
+    const fx = p[b * 3] - p[a * 3],
+      fz = p[b * 3 + 2] - p[a * 3 + 2];
+    const l = Math.hypot(fx, fz) || 1;
+    return [-fz / l, fx / l]; // right of the direction of travel
+  };
+  for (let i = 0; i + 1 < t.n; i++) {
+    const [pos, col] = put(p[i * 3], p[i * 3 + 2]);
+    const r0 = across(i),
+      r1 = across(i + 1);
+    const at = (k: number, [u, v]: [number, number], r: [number, number]) => [p[k * 3] + r[0] * u, p[k * 3 + 1] + v, p[k * 3 + 2] + r[1] * u];
+    const quad = (a: number[], b: number[], c: number[], d: number[], colour: Color) => {
+      pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+      for (let k = 0; k < 6; k++) col.push(colour.r, colour.g, colour.b);
+    };
+    for (let k = 0; k < GIRDER.length; k++) {
+      const u = GIRDER[k],
+        w = GIRDER[(k + 1) % GIRDER.length];
+      // Inside faces of the U face up and in; the outer faces out and down.
+      quad(at(i, u, r0), at(i, w, r0), at(i + 1, w, r1), at(i + 1, u, r1), k === 1 ? CONCRETE_DARK : CONCRETE);
+    }
+    // Two rails on the deck.
+    for (const g of [-0.75, 0.75]) quad(at(i, [g - 0.06, -0.15], r0), at(i, [g + 0.06, -0.15], r0), at(i + 1, [g + 0.06, -0.15], r1), at(i + 1, [g - 0.06, -0.15], r1), RAIL);
+  }
+}
+
+function chunkMeshes(chunks: Map<string, number[][]>, material: MeshStandardMaterial) {
+  return [...chunks.values()].map(([pos, col]) => {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    const m = new Mesh(g, material);
+    m.matrixAutoUpdate = false;
+    return m;
+  });
+}
+
+/** A box with its vertex colour, placed by a matrix. */
+function box(w: number, h: number, d: number, colour: Color, m: Matrix4) {
+  const g = new BoxGeometry(w, h, d).toNonIndexed().applyMatrix4(m);
+  const c = new Float32Array(g.attributes.position.count * 3);
+  for (let i = 0; i < c.length; i += 3) c.set([colour.r, colour.g, colour.b], i);
+  g.setAttribute("color", new Float32BufferAttribute(c, 3));
+  g.deleteAttribute("uv");
+  return g;
+}
+
+/** A station: side platforms, a roof in the line's colour, and the concourse slung under the deck. */
+function stationGeometry(s: MetroFile["stations"][number], colour: Color, columns: Matrix4[]) {
+  const o = new Object3D();
+  const parts: BufferGeometry[] = [];
+  const place = (x: number, y: number, z: number) => {
+    // Local: x across, z along the track.
+    o.position.set(s.x + Math.cos(s.heading) * x + Math.sin(s.heading) * z, s.y + y, s.z - Math.sin(s.heading) * x + Math.cos(s.heading) * z);
+    o.rotation.set(0, s.heading, 0);
+    o.updateMatrix();
+    return o.matrix.clone();
+  };
+  const glass = new Color("#5d7480");
+  const white = new Color("#e8e4dc");
+  for (const side of [-1, 1]) {
+    parts.push(box(3.6, 1.1, STATION_M, CONCRETE, place(side * 6.2, -0.5, 0))); // platform
+    parts.push(box(0.3, 2.6, STATION_M, glass, place(side * 8.1, 1.3, 0))); // screen wall
+    for (let k = -3; k <= 3; k++) parts.push(box(0.35, ROOF_Y, 0.35, white, place(side * 7.8, ROOF_Y / 2, k * (STATION_M / 7))));
+  }
+  parts.push(box(17.5, 0.7, STATION_M + 6, white, place(0, ROOF_Y, 0))); // roof
+  parts.push(box(17.8, 0.8, STATION_M + 6.3, colour, place(0, ROOF_Y - 0.6, 0))); // fascia in the line colour
+  // Concourse under the deck, on four big columns.
+  parts.push(box(22, 5.5, 44, white, place(0, -PIER_TOP - 5.2, 0)));
+  parts.push(box(22.2, 1.2, 44.2, glass, place(0, -PIER_TOP - 4.2, 0)));
+  for (const [x, z] of [
+    [-7, -16],
+    [7, -16],
+    [-7, 16],
+    [7, 16],
+  ]) {
+    const m = place(x, -PIER_TOP - 7.9 - PIER_DEPTH / 2, z);
+    parts.push(box(2.2, PIER_DEPTH, 2.2, CONCRETE, m));
+    columns.push(m);
+  }
+  const g = mergeGeometries(parts)!;
+  parts.forEach((p) => p.dispose());
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** One coach: a long box with window band and a stripe in the line colour (instance colour). */
+function coachGeometries() {
+  const id = new Matrix4();
+  const body = mergeGeometries([
+    box(2.9, 3.0, COACH_M, new Color("#e9ecef"), id.clone().makeTranslation(0, 1.7, 0)),
+    box(2.95, 1.0, COACH_M - 1, new Color("#22303a"), id.clone().makeTranslation(0, 2.25, 0)), // windows
+    box(2.6, 0.5, COACH_M - 2, new Color("#55595e"), id.clone().makeTranslation(0, 0.2, 0)), // bogies
+  ])!;
+  const stripe = new BoxGeometry(2.97, 0.35, COACH_M - 0.4).translate(0, 1.3, 0);
+  return { body, stripe };
+}
+
+interface Built {
+  root: Group;
+  colliders: ReturnType<ReturnType<typeof useRapier>["world"]["createCollider"]>[];
+  trains: { line: number; track: Track; run: Run; offset: number }[];
+  coachBody: InstancedMesh;
+  coachStripe: InstancedMesh;
+  dispose: () => void;
+}
+
+export function Metro({ area }: { area: string }) {
+  const { world, rapier } = useRapier();
+  const [data, setData] = useState<MetroFile>();
+  useEffect(() => {
+    let cancelled = false;
+    loadMetro(area)
+      .then((d) => !cancelled && setData(d))
+      .catch((e) => console.warn("metro: none", e));
+    return () => {
+      cancelled = true;
+    };
+  }, [area]);
+
+  const built = useMemo<Built | undefined>(() => {
+    if (!data) return undefined;
+    const root = new Group();
+    const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+    const colliders: Built["colliders"] = [];
+    const trains: Built["trains"] = [];
+    const colours = data.lines.map((l) => new Color(l.colour));
+
+    data.lines.forEach((line, li) => {
+      const tracks = runningTracks(line.tracks);
+      const chunks = new Map<string, number[][]>();
+      for (const t of tracks) viaduct(t, chunks);
+      for (const m of chunkMeshes(chunks, material)) root.add(m);
+      // Piers along each track, shared where the line's two tracks run side by side.
+      const piers: [number, number, number, number][] = [];
+      const pierAt = new Matrix4();
+      for (const t of tracks)
+        for (let s = PIER_EVERY_M / 2; s < t.length; s += PIER_EVERY_M) {
+          const p = t.at(s);
+          if (piers.some(([x, , z]) => Math.hypot(x - p.x, z - p.z) < PIER_EVERY_M * 0.6)) continue;
+          // Centre between the two tracks where the other is close.
+          let [cx, cz] = [p.x, p.z];
+          for (const u of tracks) {
+            if (u === t) continue;
+            const n = u.nearest(p.x, p.z);
+            if (n.d < 7) {
+              const q = u.at(n.s);
+              [cx, cz] = [(p.x + q.x) / 2, (p.z + q.z) / 2];
+            }
+          }
+          piers.push([cx, p.y, cz, p.heading]);
+        }
+      const pier = new BoxGeometry(1.9, PIER_DEPTH, 1.9);
+      const cap = new BoxGeometry(8.6, 1.3, 2.2);
+      const pierMesh = new InstancedMesh(pier, new MeshStandardMaterial({ color: CONCRETE, roughness: 0.9 }), piers.length);
+      const capMesh = new InstancedMesh(cap, pierMesh.material, piers.length);
+      const q = new Quaternion();
+      piers.forEach(([x, y, z, h], i) => {
+        q.setFromAxisAngle(UP, h);
+        pierMesh.setMatrixAt(i, pierAt.compose(new Vector3(x, y - PIER_TOP - PIER_DEPTH / 2, z), q, new Vector3(1, 1, 1)));
+        capMesh.setMatrixAt(i, pierAt.compose(new Vector3(x, y - PIER_TOP - 0.65, z), q, new Vector3(1, 1, 1)));
+        colliders.push(
+          world.createCollider(
+            rapier.ColliderDesc.cuboid(0.95, PIER_DEPTH / 2, 0.95)
+              .setTranslation(x, y - PIER_TOP - PIER_DEPTH / 2, z)
+              .setRotation(q),
+          ),
+        );
+      });
+      for (const m of [pierMesh, capMesh]) {
+        m.computeBoundingSphere();
+        m.matrixAutoUpdate = false;
+        root.add(m);
+      }
+      // Trains on each running track, stopping at the line's stations.
+      tracks.forEach((track, ti) => {
+        const stops = data.stations
+          .filter((s) => s.line === line.name)
+          .map((s) => track.nearest(s.x, s.z))
+          .filter((n) => n.d < 15)
+          .map((n) => n.s);
+        // Timetables of the two directions are offset by half a headway, and lines by a little more.
+        trains.push({ line: li, track, run: new Run(track.length, stops), offset: ti * 60 + li * 17 });
+      });
+    });
+
+    // Stations.
+    const columns: Matrix4[] = [];
+    for (const s of data.stations) {
+      const li = data.lines.findIndex((l) => l.name === s.line);
+      const g = stationGeometry(s, colours[Math.max(0, li)], columns);
+      const m = new Mesh(g, material);
+      m.matrixAutoUpdate = false;
+      root.add(m);
+    }
+    const pos = new Vector3(),
+      rot = new Quaternion(),
+      scl = new Vector3();
+    for (const m of columns) {
+      m.decompose(pos, rot, scl);
+      colliders.push(
+        world.createCollider(
+          rapier.ColliderDesc.cuboid(1.1, PIER_DEPTH / 2, 1.1)
+            .setTranslation(pos.x, pos.y, pos.z)
+            .setRotation(rot),
+        ),
+      );
+    }
+
+    // Coaches: as many instances as could ever be out at once.
+    const { body, stripe } = coachGeometries();
+    const most = trains.reduce((n, t) => n + Math.ceil(t.run.duration / 120 + 1) * COACHES, 0);
+    const coachMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2 });
+    const stripeMat = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.6 });
+    const coachBody = new InstancedMesh(body, coachMat, most);
+    const coachStripe = new InstancedMesh(stripe, stripeMat, most);
+    for (let i = 0; i < most; i++) coachStripe.setColorAt(i, colours[0]);
+    for (const m of [coachBody, coachStripe]) {
+      m.count = 0;
+      m.frustumCulled = false; // they move; bounds would need recomputing every frame
+      root.add(m);
+    }
+
+    return {
+      root,
+      colliders,
+      trains,
+      coachBody,
+      coachStripe,
+      dispose: () => {
+        root.traverse((o) => {
+          const m = o as Mesh;
+          if (m.isMesh) m.geometry.dispose();
+        });
+        material.dispose();
+        coachMat.dispose();
+        stripeMat.dispose();
+        (pierMeshMaterial(root) ?? []).forEach((x) => x.dispose());
+      },
+    };
+  }, [data, world, rapier]);
+
+  useEffect(
+    () => () => {
+      if (!built) return;
+      for (const c of built.colliders) world.removeCollider(c, false);
+      built.dispose();
+    },
+    [built, world],
+  );
+
+  // Trains where the timetable has them; chunks beyond the fog hidden.
+  const o = useMemo(() => new Object3D(), []);
+  const at = useMemo(() => ({ x: 0, y: 0, z: 0, heading: 0, pitch: 0 }), []);
+  const colours = useMemo(() => data?.lines.map((l) => new Color(l.colour)) ?? [], [data]);
+  useFrame(({ camera, scene }) => {
+    if (!built) return;
+    const far = scene.fog instanceof Fog ? scene.fog.far : Infinity;
+    for (const c of built.root.children) {
+      const m = c as Mesh;
+      if (m.isMesh && !(m as InstancedMesh).isInstancedMesh && m.geometry.boundingSphere) {
+        const b = m.geometry.boundingSphere;
+        m.visible = Math.hypot(b.center.x - camera.position.x, b.center.z - camera.position.z) - b.radius < far;
+      }
+    }
+    const serviceS = dayClock.hour * 60;
+    let n = 0;
+    const cap = built.coachBody.instanceMatrix.count;
+    for (const t of built.trains) {
+      for (const tau of trainsOut(serviceS, t.run.duration, t.offset)) {
+        const head = t.run.at(tau);
+        for (let c = 0; c < COACHES && n < cap; c++) {
+          // Each coach's middle, behind the front of the train; not drawn before it's on the track.
+          const s = head - COACH_M / 2 - c * (COACH_M + COACH_GAP_M);
+          if (s < 0 || s > t.track.length) continue;
+          t.track.at(s, at);
+          if (Math.hypot(at.x - camera.position.x, at.z - camera.position.z) > far + 50) continue;
+          o.position.set(at.x, at.y, at.z);
+          o.rotation.set(-at.pitch, at.heading, 0, "YXZ");
+          o.updateMatrix();
+          built.coachBody.setMatrixAt(n, o.matrix);
+          built.coachStripe.setMatrixAt(n, o.matrix);
+          built.coachStripe.setColorAt(n, colours[t.line]);
+          n++;
+        }
+      }
+    }
+    built.coachBody.count = built.coachStripe.count = n;
+    built.coachBody.instanceMatrix.needsUpdate = built.coachStripe.instanceMatrix.needsUpdate = true;
+    if (built.coachStripe.instanceColor) built.coachStripe.instanceColor.needsUpdate = true;
+  });
+
+  return built ? <primitive object={built.root} /> : null;
+}
+
+/** The pier material (shared by each line's pier and cap meshes), to dispose. */
+function pierMeshMaterial(root: Group) {
+  const set = new Set<MeshStandardMaterial>();
+  root.traverse((o) => {
+    const m = o as InstancedMesh;
+    if (m.isInstancedMesh && m.material instanceof MeshStandardMaterial && !m.material.vertexColors && m.material.color.equals(CONCRETE)) set.add(m.material);
+  });
+  return [...set];
+}

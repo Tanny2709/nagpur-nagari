@@ -30,7 +30,7 @@ if (!date) {
 if (!date) throw new Error(`No cached data for ${area.id}. Run without --offline to download it.`);
 
 console.log(`Building ${area.label} from data/raw/${area.id}/${date} ...`);
-const result = await build(area, readRaw(area.id, date));
+const result = await build(area, readRaw(area.id, date), { log: true });
 const { manifest } = result;
 if (arg("debug")) console.log(`  debug overlay: ${writeDebugSvg(area, result)}`);
 const s = manifest.stats;

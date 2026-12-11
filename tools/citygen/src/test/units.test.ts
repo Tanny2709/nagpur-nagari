@@ -226,3 +226,13 @@ describe("shopRuns", () => {
     expect(shopRuns([0.2, 0.4, 0.6].map((t) => ({ t, cat: -1, variant: 0 })), 2)).toHaveLength(2);
   });
 });
+
+describe("multipolygon outlines", () => {
+  it("joins open ways end to end into closed loops, whichever way round they're drawn", async () => {
+    const { stitch } = await import("../landcover.ts");
+    // Futala Lake's shape: one outline drawn as two open ways, the second one backwards.
+    expect(stitch([[1, 2, 3], [5, 4, 3]]).map((r) => r.length)).toEqual([]);
+    expect(stitch([[1, 2, 3], [5, 4, 3], [5, 6, 1]])).toEqual([[5, 6, 1, 2, 3, 4, 5]]);
+    expect(stitch([[7, 8, 9, 7]])).toEqual([[7, 8, 9, 7]]);
+  });
+});

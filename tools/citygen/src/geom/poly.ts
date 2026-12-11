@@ -105,7 +105,28 @@ export function offset(r: Region, delta: number): Region {
 }
 
 export function clipToRect(r: Region, minX: number, minY: number, maxX: number, maxY: number): Region {
-  return intersect(r, [toPath([[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]])]);
+  // Only the rings whose bounds touch the rectangle: one that doesn't can neither cross it nor
+  // contain it. Clipping a whole city's roads against each tile would be tiles × roads.
+  const boxes = ringBoxes(r);
+  const [x0, y0, x1, y1] = [minX * S, minY * S, maxX * S, maxY * S];
+  const near = r.filter((_, k) => boxes[k * 4] <= x1 && boxes[k * 4 + 2] >= x0 && boxes[k * 4 + 1] <= y1 && boxes[k * 4 + 3] >= y0);
+  if (!near.length) return [];
+  return intersect(near, [toPath([[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]])]);
+}
+
+/** Each ring's bounds [minX, minY, maxX, maxY] in Clipper units, worked out once per region. */
+const boxCache = new WeakMap<Region, Float64Array>();
+function ringBoxes(r: Region) {
+  let b = boxCache.get(r);
+  if (b) return b;
+  b = new Float64Array(r.length * 4);
+  r.forEach((ring, k) => {
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const p of ring) [x0, y0, x1, y1] = [Math.min(x0, p.x), Math.min(y0, p.y), Math.max(x1, p.x), Math.max(y1, p.y)];
+    b!.set([x0, y0, x1, y1], k * 4);
+  });
+  boxCache.set(r, b);
+  return b;
 }
 
 /** Area in square metres. */
@@ -156,12 +177,18 @@ export function pointInRing([x, y]: XY, ring: Ring): boolean {
  */
 export function pointInRegion([x, y]: XY, r: Region): boolean {
   const px = x * S, py = y * S;
+  // A ring whose bounds don't hold the point can't contain it, so it adds an even number of
+  // crossings: skip it (over a city, nearly all of them).
+  const boxes = ringBoxes(r);
   let inside = false;
-  for (const path of r)
+  for (let k = 0; k < r.length; k++) {
+    if (px < boxes[k * 4] || px > boxes[k * 4 + 2] || py < boxes[k * 4 + 1] || py > boxes[k * 4 + 3]) continue;
+    const path = r[k];
     for (let i = 0, j = path.length - 1; i < path.length; j = i++) {
       const a = path[i], b = path[j];
       if (a.y > py !== b.y > py && px < ((b.x - a.x) * (py - a.y)) / (b.y - a.y) + a.x) inside = !inside;
     }
+  }
   return inside;
 }
 

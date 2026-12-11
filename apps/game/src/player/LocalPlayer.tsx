@@ -21,7 +21,7 @@ import { EngineSound, surfaceOf } from "../vehicles/engineSound";
 import { type ParkedVehicle, parked } from "../vehicles/parked";
 import { BODY_UP, type DriveKind, type DriveSpec, SPECS } from "../vehicles/specs";
 import { VehicleVisual } from "../vehicles/visual";
-import { cityColliders, citySurface } from "../world/ground";
+import { cityColliders, citySurface, groundAt } from "../world/ground";
 import { street } from "../world/streetState";
 import { Animator, type AnimState } from "./animator";
 import { FootIK, type FootGround, LookAt, lookAngles } from "./ik";
@@ -68,8 +68,14 @@ export const playerPose = {
   /** How wide the player is for traffic to keep clear of (m). */
   radius: 0.6,
 };
-// For tests and the debug tools: the player's state from the browser console.
-if (typeof window !== "undefined" && DEBUG_AT_START) (window as unknown as { nagariPlayer: typeof playerPose }).nagariPlayer = playerPose;
+// For tests and the debug tools: the player's state from the browser console, and a way to move
+// them (on foot) to (x, z): held there in the air until the ground streams in, then put on it.
+let teleportTo: { x: number; z: number; y?: number } | undefined;
+if (typeof window !== "undefined" && DEBUG_AT_START) {
+  const w = window as unknown as { nagariPlayer: typeof playerPose; nagariTeleport: (x: number, z: number) => void };
+  w.nagariPlayer = playerPose;
+  w.nagariTeleport = (x, z) => void (teleportTo = { x, z });
+}
 
 /** A vehicle being driven, with its handling, engine and sound, and the suspension's state. */
 interface Driving {
@@ -143,6 +149,15 @@ export function LocalPlayer() {
     playerPose.z = pos.z;
     playerPose.ready = true;
 
+    if (teleportTo && !st.drive) {
+      const g = groundAt(rapierCtx, teleportTo.x, teleportTo.z);
+      teleportTo.y ??= pos.y;
+      rb.setTranslation({ x: teleportTo.x, y: g === undefined ? teleportTo.y : g + BODY_UP + 0.05, z: teleportTo.z }, true);
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      [playerPose.x, playerPose.z] = [teleportTo.x, teleportTo.z];
+      if (g !== undefined) teleportTo = undefined;
+      return;
+    }
     // Fell through the world: put the player back at spawn.
     if (pos.y < -150) {
       rb.setTranslation(spawn, true);

@@ -4,6 +4,16 @@ import { input } from "../input";
 import { playerPose } from "../player/LocalPlayer";
 import { quitToTitle, useGame } from "../store";
 import { dayClock, formatClock } from "../world/sky";
+import { cityStream, placeName } from "../world/tiles";
+
+function Place() {
+  const [name, setName] = useState("Nagpur");
+  useEffect(() => {
+    const id = setInterval(() => setName(placeName(playerPose.x, playerPose.z, cityStream.places)), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return <span data-testid="place">{name}</span>;
+}
 
 export function Hud() {
   const fps = useGame((s) => s.fps);
@@ -15,7 +25,7 @@ export function Hud() {
   return (
     <div className="hud">
       <div className="topbar">
-        <strong>{GAME_NAME}</strong> · Sitabuldi · <Clock /> · <span data-testid="fps">{fps}</span> fps
+        <strong>{GAME_NAME}</strong> · <Place /> · <Clock /> · <span data-testid="fps">{fps}</span> fps
         <button className="menu-btn" onClick={() => void quitToTitle()}>
           Menu
         </button>

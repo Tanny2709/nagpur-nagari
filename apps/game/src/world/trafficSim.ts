@@ -11,6 +11,7 @@
 // - Spawning: vehicles leaving the map come back on a lane out of the player's view, so nothing
 //   pops in on screen.
 
+import { NearPicker } from "./nearPick";
 import { mulberry32 } from "../game/math";
 
 export interface RoadGraph {
@@ -192,6 +193,7 @@ export class TrafficSim {
   /** Horns sounded during the last step. */
   readonly honks: Honk[] = [];
   private paths: P3[][];
+  private near: NearPicker;
   private laneLen: number[];
   private next = new Map<number, number[]>();
   private signalAt = new Map<number, RoadGraph["signals"][number]>();
@@ -212,6 +214,7 @@ export class TrafficSim {
     this.rand = mulberry32(seed);
     this.paths = g.lanes.map((l) => lanePath(g.edges[l.edge].pts, l.offset, l.dir));
     this.laneLen = this.paths.map((p) => cumulative(p).at(-1)!);
+    this.near = new NearPicker(this.paths.map((p) => [p[p.length >> 1][0], p[p.length >> 1][2]] as const));
     for (const c of g.connections) {
       const list = this.next.get(c.from) ?? [];
       list.push(c.to);
@@ -253,7 +256,8 @@ export class TrafficSim {
   private spawn(kind: VehicleKind, obs: Observer | undefined): Vehicle | undefined {
     const spec = KINDS[kind];
     for (let attempt = 0; attempt < 60; attempt++) {
-      const lane = Math.floor(this.rand() * this.g.lanes.length);
+      // Near the player when there is one (most of a big city is far off), else anywhere.
+      const lane = (obs && attempt < 50 ? this.near.pick(obs.x, obs.z, ACTIVE_M, this.rand) : undefined) ?? Math.floor(this.rand() * this.g.lanes.length);
       if (spec.mainRoadsOnly && !this.isMain(lane) && attempt < 45) continue;
       const path = this.paths[lane];
       const cum = cumulative(path);

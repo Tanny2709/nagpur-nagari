@@ -39,16 +39,40 @@ function wayRing(nodes: number[] | undefined, pos: Map<number, XY>): Ring | unde
   return pts.every(Boolean) ? (pts as Ring) : undefined;
 }
 
-/** Closed outer rings of a way or multipolygon relation (member ways must be closed themselves). */
+/**
+ * Joins open ways end to end into closed node loops, as OSM multipolygons draw one outline
+ * across several ways (Futala Lake's is two). Ways that never close up are left out.
+ */
+export function stitch(parts: number[][]): number[][] {
+  const closed: number[][] = [];
+  const open = parts.filter((p) => p.length >= 2).map((p) => [...p]);
+  while (open.length) {
+    const cur = open.pop()!;
+    for (;;) {
+      if (cur[0] === cur.at(-1)) {
+        closed.push(cur);
+        break;
+      }
+      const end = cur.at(-1)!;
+      const k = open.findIndex((p) => p[0] === end || p.at(-1) === end);
+      if (k < 0) break;
+      const next = open.splice(k, 1)[0];
+      cur.push(...(next[0] === end ? next : next.reverse()).slice(1));
+    }
+  }
+  return closed;
+}
+
+/** Closed outer rings of a way or multipolygon relation (open member ways are joined up). */
 export function rings(osm: OverpassResult, e: OverpassResult["elements"][number], pos: Map<number, XY>, ways: Map<number, number[]>): Ring[] {
   if (e.type === "way") {
     const r = wayRing(e.nodes, pos);
     return r ? [r] : [];
   }
   if (e.type === "relation") {
-    return (e.members ?? [])
-      .filter((m) => m.type === "way" && m.role === "outer")
-      .map((m) => wayRing(ways.get(m.ref), pos))
+    const outer = (e.members ?? []).filter((m) => m.type === "way" && m.role === "outer").map((m) => ways.get(m.ref));
+    return stitch(outer.filter((n): n is number[] => !!n))
+      .map((n) => wayRing(n, pos))
       .filter((r): r is Ring => !!r);
   }
   return [];

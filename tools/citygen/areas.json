@@ -18,6 +18,12 @@
       "x": -0.7,
       "y": -28.8,
       "radiusM": 4
+    },
+    {
+      "name": "Deekshabhoomi stupa (our model, apps/game/src/game/landmarks.tsx). Centre of the dome in Google Open Buildings 2.5D heights, about 7 m east and 2 m north of the OSM building (way 314142199). The circle covers that building, so no generated box stands in for it.",
+      "x": -1425.1,
+      "y": -2387.0,
+      "radiusM": 50
     }
   ],
   "landmarksNote": "Hand-made landmarks keep their ground: building footprints are cut back from these circles. x east, y north, metres from the origin. Keep in step with the positions in apps/game/src/game/Game.tsx.",

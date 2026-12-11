@@ -3,8 +3,12 @@
 export const GAME_TITLE = { first: "Nagpur", second: "Nagari" } as const;
 export const GAME_NAME = `${GAME_TITLE.first} ${GAME_TITLE.second}`;
 
-/** citygen area to load (apps/game/public/city/<area>). */
-export const CITY_AREA = "m1";
+/**
+ * citygen areas (apps/game/public/city/<area>), in order of preference: the first one that's
+ * been built is loaded. Phase 1 (M6) is generated locally (`pnpm citygen --area phase1`), not
+ * kept in git; M1 is. `?area=m1` picks one.
+ */
+export const CITY_AREAS = ["phase1", "m1"] as const;
 
 /**
  * Spawn on the footpath beside the Zero Mile Stone (metres from it; +x east, -z north), with the

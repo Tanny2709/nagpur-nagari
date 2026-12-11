@@ -1,23 +1,24 @@
-// Draws the parked vehicles (parked.ts) as instanced meshes per kind and area, painted per vehicle, each
-// with a box collider so you can't walk or drive through them. Rebuilt whenever the player
-// takes one or leaves one: that's rare, and a rebuild is a few hundred matrices.
+// Draws the parked vehicles (parked.ts) on the tiles streamed in: an instanced mesh per kind per
+// tile, painted per vehicle, each vehicle with a box collider so you can't walk or drive through
+// it. A tile's are rebuilt when the player takes one or leaves one there.
 
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
-import { useEffect, useMemo, useState } from "react";
-import { Color, Fog, InstancedMesh, Object3D, Quaternion, Vector3 } from "three";
+import { useEffect, useMemo } from "react";
+import { Color, Fog, Group, InstancedMesh, Object3D, Quaternion, Vector3 } from "three";
 import { SCOOTER_PARK } from "../config";
 import { mulberry32 } from "../game/math";
 import { useGame } from "../store";
 import { groundAt } from "../world/ground";
+import { type ColliderDesc, NearColliders } from "../world/nearColliders";
+import { cityStream } from "../world/tiles";
+import { playerPose } from "../player/LocalPlayer";
 import { vehicleMaterial } from "../world/vehicleModels";
 import { wholeGeometry } from "./models";
 import { type ParkedVehicle, parked } from "./parked";
 import { type DriveKind, PARKED_KINDS, SPECS } from "./specs";
 
 const UP = new Vector3(0, 1, 0);
-/** Side of a mesh chunk (m), as for the street props. */
-const CHUNK_M = 250;
 
 /** The player's scooter is red. */
 export const OWN_PAINT = "#d9381e";
@@ -34,8 +35,6 @@ export function ParkedVehicles({ area }: { area: string }) {
     },
     [material, geoms],
   );
-  const [meshes, setMeshes] = useState<InstancedMesh[]>([]);
-  const [version, setVersion] = useState(-1);
 
   // Fill the store once the city is down (heights need its colliders).
   useEffect(() => {
@@ -69,67 +68,85 @@ export function ParkedVehicles({ area }: { area: string }) {
     };
   }, [ready, area, ctx]);
 
-  // Colliders follow the store: one fixed box per vehicle, by id.
-  const colliders = useMemo(() => new Map<number, ReturnType<typeof ctx.world.createCollider>>(), [ctx]);
+  // Per tile: built when the tile streams in (once its ground answers ray queries), again when a
+  // vehicle on it is taken or left there, and dropped when the tile goes.
+  const root = useMemo(() => new Group(), []);
+  const built = useMemo(() => new Map<string, { meshes: InstancedMesh[]; colliders: NearColliders }>(), [ctx]);
+  const drop = (id: string) => {
+    const b = built.get(id);
+    if (!b) return;
+    b.colliders.clear(ctx.world);
+    for (const m of b.meshes) {
+      root.remove(m);
+      m.dispose();
+    }
+    built.delete(id);
+  };
   useEffect(() => {
+    // A taken vehicle's collider goes at once, before the player moves into its place.
     parked.onTake = (id) => {
-      const c = colliders.get(id);
-      if (c) ctx.world.removeCollider(c, false);
-      colliders.delete(id);
+      for (const b of built.values()) b.colliders.delete(ctx.world, id);
     };
     return () => {
       parked.onTake = undefined;
-      for (const c of colliders.values()) ctx.world.removeCollider(c, false);
-      colliders.clear();
+      for (const id of [...built.keys()]) drop(id);
     };
-  }, [ctx, colliders]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx, built]);
 
   useFrame(({ scene, camera }) => {
-    // Chunks wholly beyond the fog aren't drawn.
+    // Tiles that went, or whose vehicles changed.
+    for (const id of [...built.keys()]) if (!cityStream.tiles.has(id) || parked.dirty.has(id)) drop(id);
+    // Build at most two tiles a frame.
+    let budget = 2;
+    for (const id of cityStream.tiles) {
+      if (budget <= 0) break;
+      if (built.has(id)) continue;
+      const list = parked.byTile.get(id) ?? [];
+      // Heights first; if the ground isn't answering yet, try this tile again next frame.
+      let waiting = false;
+      for (const v of list) {
+        if (Number.isFinite(v.y)) continue;
+        const y = groundAt(ctx, v.x, v.z);
+        if (y === undefined) waiting = true;
+        else v.y = y;
+      }
+      if (waiting) continue;
+      parked.dirty.delete(id);
+      const [i, j] = id.split("_").map(Number);
+      built.set(id, buildTile(list, { i, j }));
+      budget--;
+    }
+    for (const b of built.values()) b.colliders.update(ctx.world, playerPose.x, playerPose.z, cityStream.tileSize);
+    // Tiles wholly beyond the fog aren't drawn.
     const far = scene.fog instanceof Fog ? scene.fog.far : Infinity;
-    for (const m of meshes) {
-      const b = m.boundingSphere;
-      if (b) m.visible = Math.hypot(b.center.x - camera.position.x, b.center.z - camera.position.z) - b.radius < far;
-    }
-    let found = 0;
-    for (const v of parked.list) {
-      if (Number.isFinite(v.y) || found > 60) continue;
-      const y = groundAt(ctx, v.x, v.z);
-      if (y !== undefined) [v.y, found] = [y, found + 1];
-    }
-    if (found) parked.version++;
-    if (parked.version === version) return;
-    setVersion(parked.version);
-    const { world, rapier } = ctx;
-    const ids = new Set(parked.list.map((v) => v.id));
-    for (const [id, c] of colliders) {
-      if (ids.has(id)) continue;
-      world.removeCollider(c, false);
-      colliders.delete(id);
-    }
+    for (const b of built.values())
+      for (const m of b.meshes) {
+        const s = m.boundingSphere;
+        if (s) m.visible = Math.hypot(s.center.x - camera.position.x, s.center.z - camera.position.z) - s.radius < far;
+      }
+  });
+
+  /** One instanced mesh per kind, painted per vehicle, and a fixed box collider for each. */
+  function buildTile(list: ParkedVehicle[], tile: { i: number; j: number }) {
+    const { rapier } = ctx;
+    const descs = new Map<number, ColliderDesc>();
     const q = new Quaternion();
-    for (const v of parked.list) {
-      if (colliders.has(v.id) || !Number.isFinite(v.y)) continue;
+    for (const v of list) {
       const b = SPECS[v.kind].body;
       q.setFromAxisAngle(UP, v.heading);
       const desc = rapier.ColliderDesc.cuboid(b.hx, b.hy, b.hz)
         .setTranslation(v.x, v.y + b.clearance + b.hy, v.z)
         .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w });
-      colliders.set(v.id, world.createCollider(desc));
+      descs.set(v.id, desc);
     }
-    // Meshes: one per kind per CHUNK_M square, so the camera skips those out of view.
     const o = new Object3D();
     const c = new Color();
-    const groups = new Map<string, ParkedVehicle[]>();
-    for (const v of parked.list) {
-      if (!Number.isFinite(v.y)) continue;
-      const key = `${v.kind}:${Math.floor(v.x / CHUNK_M)},${Math.floor(v.z / CHUNK_M)}`;
-      groups.set(key, [...(groups.get(key) ?? []), v]);
-    }
-    const next = [...groups.values()].map((list) => {
-      const kind = list[0].kind;
-      const mesh = new InstancedMesh(geoms[kind], material, list.length);
-      list.forEach((v, i) => {
+    const meshes = PARKED_KINDS.flatMap((kind) => {
+      const of = list.filter((v) => v.kind === kind);
+      if (!of.length) return [];
+      const mesh = new InstancedMesh(geoms[kind], material, of.length);
+      of.forEach((v, i) => {
         o.position.set(v.x, v.y, v.z);
         o.rotation.set(0, v.heading, 0);
         o.updateMatrix();
@@ -137,20 +154,13 @@ export function ParkedVehicles({ area }: { area: string }) {
         mesh.setColorAt(i, c.set(v.paint));
       });
       mesh.computeBoundingSphere();
+      mesh.matrixAutoUpdate = false;
       mesh.name = `parked-${kind}`;
-      return mesh;
+      root.add(mesh);
+      return [mesh];
     });
-    setMeshes((old) => {
-      old.forEach((m) => m.dispose());
-      return next;
-    });
-  });
+    return { meshes, colliders: new NearColliders(tile, descs) };
+  }
 
-  return (
-    <>
-      {meshes.map((m) => (
-        <primitive key={m.uuid} object={m} />
-      ))}
-    </>
-  );
+  return <primitive object={root} />;
 }
