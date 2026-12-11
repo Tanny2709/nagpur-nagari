@@ -3,9 +3,10 @@ import { Physics } from "@react-three/rapier";
 import { Suspense, useEffect, useRef } from "react";
 import { bindCameraDrag } from "../input";
 import { CITY_AREA } from "../config";
-import { TRAFFIC_COUNT } from "../debug";
+import { PEOPLE_COUNT, TRAFFIC_COUNT } from "../debug";
 import { QUALITY } from "../quality";
 import { useGame } from "../store";
+import { Pedestrians } from "../world/Pedestrians";
 import { Traffic } from "../world/Traffic";
 import { DayNight } from "../world/DayNight";
 import { OnGround } from "../world/ground";
@@ -44,6 +45,7 @@ export function Game() {
             <LocalPlayer />
           </Physics>
           {cityReady && (TRAFFIC_COUNT ?? QUALITY[quality].traffic) > 0 && <Traffic area={CITY_AREA} count={TRAFFIC_COUNT ?? QUALITY[quality].traffic} />}
+          {cityReady && (PEOPLE_COUNT ?? QUALITY[quality].people) > 0 && <Pedestrians area={CITY_AREA} count={PEOPLE_COUNT ?? QUALITY[quality].people} />}
         </Suspense>
         <FpsMeter />
       </Canvas>

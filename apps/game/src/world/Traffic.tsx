@@ -8,6 +8,7 @@ import { Color, InstancedMesh, Object3D, Vector3 } from "three";
 import { mulberry32 } from "../game/math";
 import { playerPose } from "../game/LocalPlayer";
 import { KIND_ORDER, type Observer, type RoadGraph, TrafficSim, type VehicleKind } from "./trafficSim";
+import { street } from "./streetState";
 import { PAINTS, vehicleGeometry, vehicleMaterial } from "./vehicleModels";
 
 export function Traffic({ area, count }: { area: string; count: number }) {
@@ -61,6 +62,12 @@ export function Traffic({ area, count }: { area: string; count: number }) {
     [fleet],
   );
   useEffect(() => () => material.dispose(), [material]);
+  useEffect(
+    () => () => {
+      if (street.traffic === sim) street.traffic = undefined;
+    },
+    [sim],
+  );
 
   useFrame(({ camera }, dt) => {
     if (!sim || !fleet) return;
@@ -76,6 +83,8 @@ export function Traffic({ area, count }: { area: string; count: number }) {
       obs.z = playerPose.z;
     }
     obs.obstacle = playerPose.ready ? obs.obstacle ?? { radius: 0.6 } : undefined;
+    obs.blockers = street.blockers;
+    street.traffic = sim;
     sim.step(Math.min(dt, 0.1), obs);
     for (let i = 0; i < sim.vehicles.length; i++) {
       sim.pose(i, pose);

@@ -1,6 +1,7 @@
 // Developer switches from the URL, e.g. http://localhost:5173/?debug&traffic=100
 //   debug        show the performance panel (also F3 in game)
 //   traffic=N    N vehicles in the street traffic instead of the preset's number (0 for none, max 1000)
+//   people=N     N pedestrians instead of the preset's number (0 for none, max 1000)
 //   at=x,z,b     start on foot at game (x, z), facing compass bearing b degrees (0 north, 90 east)
 //   time=H       start the clock at hour H (e.g. 20.5 for 8:30 pm)
 
@@ -18,6 +19,9 @@ export const START_TIME = Number.isFinite(time) ? ((time % 24) + 24) % 24 : unde
 const traffic = Number.parseInt(params.get("traffic") ?? "", 10);
 /** Vehicle count from ?traffic=, overriding the quality preset's. */
 export const TRAFFIC_COUNT = Number.isFinite(traffic) ? Math.max(0, Math.min(1000, traffic)) : undefined;
+const people = Number.parseInt(params.get("people") ?? "", 10);
+/** Pedestrian count from ?people=, overriding the quality preset's. */
+export const PEOPLE_COUNT = Number.isFinite(people) ? Math.max(0, Math.min(1000, people)) : undefined;
 
 /**
  * Per-frame budgets for Medium on a mid-range phone (plan R3, R6). CI fails above these

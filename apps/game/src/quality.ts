@@ -16,12 +16,14 @@ export interface QualityPreset {
   treeStride: number;
   /** Vehicles in the street traffic. */
   traffic: number;
+  /** People walking the streets. */
+  people: number;
 }
 
 export const QUALITY: Record<Quality, QualityPreset> = {
-  low: { label: "Low (older phones)", dpr: 1, antialias: false, fogFar: 450, surfaceDetail: false, treeStride: 2, traffic: 70 },
-  medium: { label: "Medium (phones)", dpr: [1, 1.25], antialias: false, fogFar: 600, surfaceDetail: true, treeStride: 1, traffic: 120 },
-  high: { label: "High (laptops)", dpr: [1, 1.75], antialias: true, fogFar: 750, surfaceDetail: true, treeStride: 1, traffic: 180 },
+  low: { label: "Low (older phones)", dpr: 1, antialias: false, fogFar: 450, surfaceDetail: false, treeStride: 2, traffic: 70, people: 60 },
+  medium: { label: "Medium (phones)", dpr: [1, 1.25], antialias: false, fogFar: 600, surfaceDetail: true, treeStride: 1, traffic: 120, people: 120 },
+  high: { label: "High (laptops)", dpr: [1, 1.75], antialias: true, fogFar: 750, surfaceDetail: true, treeStride: 1, traffic: 180, people: 200 },
 };
 
 export const QUALITY_ORDER: Quality[] = ["low", "medium", "high"];

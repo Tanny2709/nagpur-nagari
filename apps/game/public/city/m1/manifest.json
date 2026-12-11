@@ -481,6 +481,11 @@
     "bytes": 459159,
     "sha256": "faa3c25dd8b3982788aaf84bb423d5d56549cb3f925184fd817a83f3f64236f0"
   },
+  "walkgraph": {
+    "url": "walkgraph.json",
+    "bytes": 413091,
+    "sha256": "279b16770e1591b9e50d48b873ec55ee460829a0b7cab772b3ee60a539cea537"
+  },
   "source": {
     "osmDate": "2026-12-11",
     "osmTimestamp": "2026-12-11T16:31:51Z",
@@ -516,6 +521,8 @@
     "streetLights": 306,
     "utilityPoles": 265,
     "wireSpans": 247,
+    "walkLinks": 3192,
+    "walkCrossings": 1059,
     "roofTanks": 1085,
     "stairRooms": 392,
     "triangles": 275992,

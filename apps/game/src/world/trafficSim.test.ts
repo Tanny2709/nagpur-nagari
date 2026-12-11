@@ -105,6 +105,16 @@ describe("TrafficSim", () => {
     expect(v.s).toBeLessThan(60 - KINDS.car.length / 2 - 0.5);
   });
 
+  it("brakes for someone on a crossing ahead", () => {
+    const sim = new TrafficSim(loop(), 1, 1);
+    const v = sim.vehicles[0];
+    Object.assign(v, { kind: "car", lane: 0, nextLane: 1, later: [], path: [[0, 0, 0], [100, 0, 0]], cum: [0, 100], s: 5, seg: 0, speed: 10, desired: 10, lateral: 0, lateralGoal: 0 });
+    const obs = { x: 0, z: 50, fx: 1, fz: 0, blockers: [60, 0.5] };
+    for (let k = 0; k < 200; k++) sim.step(0.05, obs);
+    expect(v.speed).toBeLessThan(0.1);
+    expect(v.s).toBeLessThan(60 - KINDS.car.length / 2);
+  });
+
   it("lets a two-wheeler filter past a stopped car", () => {
     const sim = new TrafficSim(loop({ signals: [{ node: 1, cycleS: 1000, allRedS: 0, phases: [{ lanes: [99], greenS: 1000, amberS: 0 }, { lanes: [0], greenS: 0, amberS: 0 }] }] }), 2, 1);
     const [car, bike] = sim.vehicles;

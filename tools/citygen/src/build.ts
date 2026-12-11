@@ -16,6 +16,7 @@ import { collectShops, SHOP_CATEGORIES } from "./shops.ts";
 import { emitLandcover, emitTerrain, parksAndWater } from "./landcover.ts";
 import { TileSink, tileId } from "./mesh.ts";
 import { buildLaneGraph, type LaneGraph } from "./roads/lanegraph.ts";
+import { buildWalkGraph, type WalkGraph } from "./roads/walkgraph.ts";
 import { emitMarkings } from "./roads/markings.ts";
 import { buildNetwork, isRaised, type RoadNetwork } from "./roads/network.ts";
 import { emitFlat, emitRaised, emitWalls, FOOTPATH_HEIGHT_M, type GroundRegions, groundRegions, MEDIAN_HEIGHT_M } from "./roads/surfaces.ts";
@@ -28,6 +29,7 @@ export interface BuildResult {
   terrain: Terrain;
   regions: GroundRegions;
   graph: LaneGraph;
+  walk: WalkGraph;
   sink: TileSink;
   footprints: Footprint[];
   props: Props;
@@ -47,6 +49,7 @@ export interface Manifest {
   shopCategories?: string[];
   tiles: { id: string; i: number; j: number; url: string; bytes: number; sha256: string; triangles: number; materials: string[] }[];
   roadgraph: { url: string; bytes: number; sha256: string };
+  walkgraph?: { url: string; bytes: number; sha256: string };
   /** Street lights and trees placed by rule (props.ts). */
   props?: { url: string; bytes: number; sha256: string };
   source: { osmDate: string; osmTimestamp?: string; hashes: Record<string, string>; dem: string; demDatumM: number };
@@ -81,6 +84,7 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
 
   const props = { ...placeProps(net, regions, footprints, cover, area.rect, area.landmarks, raw.landcover && { ...raw.landcover, proj: area.proj }), ...roof };
   const graph = buildLaneGraph(net, terrain);
+  const walk = buildWalkGraph(net, terrain, regions.carriageway);
   const outDir = join(OUT_ROOT, area.id);
   const T = area.tileSizeM;
 
@@ -95,6 +99,7 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
     tiles: [],
     shopCategories: [...SHOP_CATEGORIES],
     roadgraph: { url: "roadgraph.json", bytes: 0, sha256: "" },
+    walkgraph: { url: "walkgraph.json", bytes: 0, sha256: "" },
     source: {
       osmDate: raw.date,
       osmTimestamp: raw.osm.osm3s?.timestamp_osm_base,
@@ -124,6 +129,8 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
       streetLights: props.lamps.length / 4,
       utilityPoles: props.poles.length / 3,
       wireSpans: props.wires.length / 2,
+      walkLinks: walk.links.length,
+      walkCrossings: walk.links.filter((l) => l.kind === 2).length,
       roofTanks: roof.tanks.length / 4,
       stairRooms: roof.stairs.length / 7,
     },
@@ -164,6 +171,8 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
     totalBytes += glb.byteLength;
   }
   const graphJson = JSON.stringify(graph);
+  const walkJson = JSON.stringify(walk);
+  manifest.walkgraph = { url: "walkgraph.json", bytes: walkJson.length, sha256: sha(walkJson) };
   manifest.roadgraph = { url: "roadgraph.json", bytes: graphJson.length, sha256: sha(graphJson) };
   const propsJson = JSON.stringify(props);
   manifest.props = { url: "props.json", bytes: propsJson.length, sha256: sha(propsJson) };
@@ -171,8 +180,9 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
   manifest.stats.tileBytes = totalBytes;
   if (opts.write !== false) {
     writeFileSync(join(outDir, "roadgraph.json"), graphJson);
+    writeFileSync(join(outDir, "walkgraph.json"), walkJson);
     writeFileSync(join(outDir, "props.json"), propsJson);
     writeFileSync(join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2));
   }
-  return { net, terrain, regions, graph, sink, footprints, props, manifest };
+  return { net, terrain, regions, graph, walk, sink, footprints, props, manifest };
 }

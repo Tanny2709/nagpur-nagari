@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { BUDGETS, TRAFFIC_COUNT } from "../debug";
+import { BUDGETS, PEOPLE_COUNT, TRAFFIC_COUNT } from "../debug";
 import { QUALITY } from "../quality";
 import { useGame } from "../store";
 
@@ -41,6 +41,7 @@ export function DebugPanel() {
           {row("textures", "dbg-textures", stats?.textures, BUDGETS.textures)}
           {row("tiles", "dbg-tiles", city?.loaded)}
           {row("vehicles", "dbg-vehicles", TRAFFIC_COUNT ?? QUALITY[quality].traffic)}
+          {row("people", "dbg-people", PEOPLE_COUNT ?? QUALITY[quality].people)}
         </tbody>
       </table>
     </div>

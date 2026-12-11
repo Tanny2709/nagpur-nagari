@@ -144,7 +144,12 @@ export interface Observer {
   fz: number;
   /** The player as an obstacle (absent when they shouldn't block, e.g. not loaded yet). */
   obstacle?: { radius: number };
+  /** [x, z] pairs of people on crossings, braked for like the player. */
+  blockers?: number[];
 }
+
+/** Radius of a person on a crossing, for braking. */
+const PERSON_RADIUS_M = 0.35;
 
 export class TrafficSim {
   readonly vehicles: Vehicle[] = [];
@@ -402,17 +407,13 @@ export class TrafficSim {
       }
       if (held && toLine < gap) [gap, leadSpeed, wide] = [Math.max(0.05, toLine), 0, true];
 
-      // The player: brake for them when they are in the way ahead.
-      if (obs?.obstacle) {
+      // The player, and people on crossings: brake for them when they are in the way ahead.
+      const blockers = obs?.blockers;
+      if (obs?.obstacle || blockers?.length) {
         this.poseOf(v, pose);
-        const fx = -Math.sin(pose.heading), fz = -Math.cos(pose.heading);
-        const dx = obs.x - pose.x, dz = obs.z - pose.z;
-        const ahead = dx * fx + dz * fz;
-        const side = Math.abs(dx * -fz + dz * fx);
-        if (ahead > 0 && ahead < 40 && side < spec.width / 2 + obs.obstacle.radius + 0.3) {
-          const g = ahead - spec.length / 2 - obs.obstacle.radius;
-          if (g < gap) [gap, leadSpeed, wide] = [Math.max(0.05, g), 0, true];
-        }
+        let g = obs?.obstacle ? gapTo(pose, spec, obs.x, obs.z, obs.obstacle.radius) : Number.POSITIVE_INFINITY;
+        if (blockers) for (let b = 0; b < blockers.length; b += 2) g = Math.min(g, gapTo(pose, spec, blockers[b], blockers[b + 1], PERSON_RADIUS_M));
+        if (g < gap) [gap, leadSpeed, wide] = [Math.max(0.05, g), 0, true];
       }
 
       const a = Math.max(-spec.brake * 2.5, idm(spec, v.speed, v.desired, gap, v.speed - leadSpeed));
@@ -537,10 +538,31 @@ export class TrafficSim {
     out.heading = Math.atan2(-dx, -dz);
   }
 
+  /** True when a vehicle doing more than walking pace is within r of (x, z). */
+  movingNear(x: number, z: number, r: number): boolean {
+    const p = this.scratch;
+    for (const v of this.vehicles) {
+      if (v.speed < 1.5) continue;
+      this.poseOf(v, p);
+      if (Math.abs(p.x - x) < r && Math.abs(p.z - z) < r && Math.hypot(p.x - x, p.z - z) < r) return true;
+    }
+    return false;
+  }
+
   /** Writes position (x, y, z) and heading (radians about +y, 0 = facing -z) for vehicle i. */
   pose(i: number, out: { x: number; y: number; z: number; heading: number }) {
     this.poseOf(this.vehicles[i], out);
   }
+}
+
+/** Gap to someone of `radius` at (x, z) if they are in this vehicle's path within 40 m. */
+function gapTo(pose: { x: number; z: number; heading: number }, spec: KindSpec, x: number, z: number, radius: number): number {
+  const fx = -Math.sin(pose.heading), fz = -Math.cos(pose.heading);
+  const dx = x - pose.x, dz = z - pose.z;
+  const ahead = dx * fx + dz * fz;
+  if (ahead <= 0 || ahead > 40) return Number.POSITIVE_INFINITY;
+  if (Math.abs(dx * -fz + dz * fx) > spec.width / 2 + radius + 0.3) return Number.POSITIVE_INFINITY;
+  return ahead - spec.length / 2 - radius;
 }
 
 function overlapsSideways(v: Vehicle, o: Vehicle): boolean {

@@ -7,6 +7,7 @@ import { loadArea } from "../areas.ts";
 import { build, type BuildResult } from "../build.ts";
 import { latestRawDate, readRaw } from "../fetch.ts";
 import { SHOP_CATEGORIES, SIGN_VARIANTS } from "../shops.ts";
+import { WalkKind } from "../roads/walkgraph.ts";
 import { area, clipToRect, difference, intersect, pointInRegion, pointInRing, regionFromRings, toPolygons, triangulate, triangulationArea, union } from "../geom/poly.ts";
 import { groundRegions } from "../roads/surfaces.ts";
 import { rasterize } from "../terrain.ts";
@@ -209,6 +210,33 @@ suite("M1 build on real data", () => {
       // On a roof (buildings are 3 m or more, measured from the lowest ground under them), not on the ground.
       expect(tanks[k + 1] - terrain.groundAt(p[0], p[1])).toBeGreaterThan(1.5);
     }
+  });
+
+  it("builds a walk graph: footpaths off the road, corners round it, crossings over it", async () => {
+    const { walk, regions, graph } = await get();
+    const onRoad = (p: [number, number, number]) => pointInRegion([p[0], -p[2]], regions.carriageway);
+    const share = (kind: number, pick: (pts: [number, number, number][]) => [number, number, number][]) => {
+      const pts = walk.links.filter((l) => l.kind === kind).flatMap((l) => pick(l.pts));
+      return pts.filter(onRoad).length / pts.length;
+    };
+    expect(share(WalkKind.footpath, (p) => p)).toBeLessThan(0.02);
+    expect(share(WalkKind.corner, (p) => p.slice(1, -1))).toBeLessThan(0.05);
+    const crossings = walk.links.filter((l) => l.kind === WalkKind.crossing);
+    expect(crossings.length).toBeGreaterThan(300);
+    for (const c of crossings) {
+      expect(graph.edges[c.edge!]).toBeDefined();
+      expect(graph.nodes.some((n) => n.id === c.node)).toBe(true);
+      const [a, b] = [c.pts[0], c.pts.at(-1)!];
+      expect(Math.hypot(a[0] - b[0], a[2] - b[2])).toBeLessThan(45);
+    }
+    // Mostly one network (small pieces sit in the margin, cut off by flyovers or the map edge).
+    const parent = walk.nodes.map((_, i) => i);
+    const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+    for (const l of walk.links) parent[find(l.a)] = find(l.b);
+    const used = [...new Set(walk.links.flatMap((l) => [l.a, l.b]))];
+    const sizes = new Map<number, number>();
+    for (const n of used) sizes.set(find(n), (sizes.get(find(n)) ?? 0) + 1);
+    expect(Math.max(...sizes.values()) / used.length).toBeGreaterThan(0.6);
   });
 
   it("signals the junctions OSM tags with traffic lights", async () => {
