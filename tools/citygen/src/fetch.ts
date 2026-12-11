@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import { fromUrl } from "geotiff";
 import type { Area } from "./areas.ts";
+import { fetchBuildings, type HeightsMeta, type OvertureBuilding } from "./fetch-buildings.ts";
 import { type Bbox, expandBbox } from "./geo.ts";
 
 export const REPO_ROOT = resolve(new URL("../../..", import.meta.url).pathname);
@@ -48,6 +49,8 @@ export interface RawData {
   date: string;
   osm: OverpassResult;
   dem: { meta: DemMeta; heights: Float32Array };
+  /** Overture footprints and Open Buildings heights (plan D1); absent in caches made before M2. */
+  buildings?: { release: string; overture: OvertureBuilding[]; heights: { meta: HeightsMeta; grid: Uint8Array } };
   hashes: Record<string, string>;
 }
 
@@ -158,6 +161,7 @@ export async function fetchRaw(area: Area, opts: { refresh?: boolean; date?: str
   mkdirSync(dir, { recursive: true });
   if (opts.refresh || !existsSync(join(dir, "osm.json"))) await fetchOsm(area, dir);
   if (opts.refresh || !existsSync(join(dir, "dem.bin"))) await fetchDem(area, dir);
+  if (opts.refresh || !existsSync(join(dir, "overture-buildings.json")) || !existsSync(join(dir, "heights.bin"))) await fetchBuildings(area, dir);
   return date;
 }
 
@@ -177,11 +181,21 @@ export function readRaw(areaId: string, date: string): RawData {
   const demBuf = readFileSync(join(dir, "dem.bin"));
   const meta = JSON.parse(readFileSync(join(dir, "dem.json"), "utf8")) as DemMeta;
   const heights = new Float32Array(demBuf.buffer, demBuf.byteOffset, demBuf.byteLength / 4);
-  return {
-    dir,
-    date,
-    osm: JSON.parse(osmBuf.toString("utf8")) as OverpassResult,
-    dem: { meta, heights },
-    hashes: { "osm.json": sha256(osmBuf), "dem.bin": sha256(demBuf) },
-  };
+  const hashes: Record<string, string> = { "osm.json": sha256(osmBuf), "dem.bin": sha256(demBuf) };
+  let buildings: RawData["buildings"];
+  if (existsSync(join(dir, "overture-buildings.json")) && existsSync(join(dir, "heights.bin"))) {
+    const ovBuf = readFileSync(join(dir, "overture-buildings.json"));
+    const hBuf = readFileSync(join(dir, "heights.bin"));
+    const ov = JSON.parse(ovBuf.toString("utf8")) as { release: string; buildings: OvertureBuilding[] };
+    buildings = {
+      release: ov.release,
+      overture: ov.buildings,
+      heights: { meta: JSON.parse(readFileSync(join(dir, "heights.json"), "utf8")) as HeightsMeta, grid: new Uint8Array(hBuf) },
+    };
+    hashes["overture-buildings.json"] = sha256(ovBuf);
+    hashes["heights.bin"] = sha256(hBuf);
+  } else {
+    console.warn(`  no building data in data/raw/${areaId}/${date}: run without --offline to fetch it (OSM buildings only)`);
+  }
+  return { dir, date, osm: JSON.parse(osmBuf.toString("utf8")) as OverpassResult, dem: { meta, heights }, buildings, hashes };
 }

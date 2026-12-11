@@ -36,7 +36,7 @@ const s = manifest.stats;
 console.log(
   [
     `  roads: ${s.roadEdges} edges (${s.raisedEdges} raised), ${s.lanes} lanes, ${s.connections} connections, ${s.signals} signals`,
-    `  buildings: ${s.buildings} (placeholders until M2)`,
+    `  buildings: ${s.buildings} (heights: ${s.buildingHeightsFromOpenBuildings ?? 0} measured, ${s.buildingHeightsFromNeighbours ?? 0} from neighbours, ${s.buildingHeightsFromRules ?? 0} rules, ${s.buildingHeightsFromOsm ?? 0} OSM tags; across the area and its margin)`,
     `  tiles: ${manifest.tiles.length}, ${s.triangles.toLocaleString()} triangles, ${(s.tileBytes / 1e6).toFixed(2)} MB`,
     `  roadgraph.json: ${(manifest.roadgraph.bytes / 1e3).toFixed(0)} KB`,
     `  written to ${OUT_ROOT}/${area.id}/ in ${((performance.now() - t0) / 1000).toFixed(1)} s`,

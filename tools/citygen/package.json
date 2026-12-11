@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@duckdb/node-api": "1.4.2-r.1",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",

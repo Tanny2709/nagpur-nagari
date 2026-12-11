@@ -9,7 +9,8 @@ import { join } from "node:path";
 import type { Area } from "./areas.ts";
 import { writeTileGlb } from "./export/gltf.ts";
 import { REPO_ROOT, type RawData } from "./fetch.ts";
-import { emitBuildings, emitLandcover, emitTerrain, parksAndWater } from "./landcover.ts";
+import { collectBuildings, emitBuildings, type Footprint } from "./buildings.ts";
+import { emitLandcover, emitTerrain, parksAndWater } from "./landcover.ts";
 import { TileSink, tileId } from "./mesh.ts";
 import { buildLaneGraph, type LaneGraph } from "./roads/lanegraph.ts";
 import { emitMarkings } from "./roads/markings.ts";
@@ -25,6 +26,7 @@ export interface BuildResult {
   regions: GroundRegions;
   graph: LaneGraph;
   sink: TileSink;
+  footprints: Footprint[];
   manifest: Manifest;
 }
 
@@ -63,7 +65,8 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
   emitWalls(sink, terrain, regions.median, "kerb", MEDIAN_HEIGHT_M);
   emitRaised(sink, terrain, net);
   emitMarkings(sink, terrain, net);
-  const buildings = emitBuildings(sink, terrain, raw.osm, net.osmPos, cover.ways);
+  const { footprints, stats: buildingStats } = collectBuildings(raw, area.proj, net.osmPos, cover.ways, regions.paved);
+  const buildings = emitBuildings(sink, terrain, footprints);
 
   const graph = buildLaneGraph(net, terrain);
   const outDir = join(OUT_ROOT, area.id);
@@ -93,9 +96,20 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
       connections: graph.connections.length,
       signals: graph.signals.length,
       buildings,
+      buildingHeightsFromOsm: buildingStats.heightFromOsm,
+      buildingHeightsFromOpenBuildings: buildingStats.heightFromOpenBuildings,
+      buildingHeightsFromNeighbours: buildingStats.heightFromNeighbours,
+      buildingHeightsFromRules: buildingStats.heightFromRules,
+      buildingsDroppedOnRoads: buildingStats.droppedOnRoads,
     },
     attribution: [
       "Map data © OpenStreetMap contributors (ODbL)",
+      ...(raw.buildings
+        ? [
+            `Buildings: Overture Maps Foundation, release ${raw.buildings.release} (ODbL): © OpenStreetMap contributors, Esri Community Maps contributors, Microsoft Global ML Building Footprints, Google Open Buildings`,
+            "Building heights: Google Open Buildings 2.5D Temporal (CC BY 4.0)",
+          ]
+        : []),
       // TODO-VERIFY: exact Copernicus attribution wording (plan TODO-VERIFY 8).
       "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved",
     ],
@@ -125,5 +139,5 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
     writeFileSync(join(outDir, "roadgraph.json"), graphJson);
     writeFileSync(join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2));
   }
-  return { net, terrain, regions, graph, sink, manifest };
+  return { net, terrain, regions, graph, sink, footprints, manifest };
 }

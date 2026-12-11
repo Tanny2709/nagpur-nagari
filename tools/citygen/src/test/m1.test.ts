@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { loadArea } from "../areas.ts";
 import { build, type BuildResult } from "../build.ts";
 import { latestRawDate, readRaw } from "../fetch.ts";
-import { area, clipToRect, toPolygons, triangulate, triangulationArea, union } from "../geom/poly.ts";
+import { area, clipToRect, difference, intersect, regionFromRings, toPolygons, triangulate, triangulationArea, union } from "../geom/poly.ts";
 import { groundRegions } from "../roads/surfaces.ts";
 import { rasterize } from "../terrain.ts";
 import { vincenty } from "./helpers.ts";
@@ -97,6 +97,27 @@ suite("M1 build on real data", () => {
       expect(inside, `exit lane ${id} ends inside the area at ${n.x}, ${n.z}`).toBe(false);
     }
     for (const c of graph.connections) if (c.turn === "uturn") expect(graph.lanes[c.from].edge).toBe(graph.lanes[c.to].edge);
+  });
+
+  it("fills the area with buildings from Overture, kept off roads and footpaths, with measured heights", async () => {
+    const { footprints, manifest, regions } = await get();
+    const raw = readRaw("m1", date!);
+    if (!raw.buildings) return; // cache from before M2: OSM buildings only
+    expect(manifest.stats.buildings).toBeGreaterThan(900); // OSM alone has 245 here
+    const s = manifest.stats;
+    const total = s.buildingHeightsFromOsm + s.buildingHeightsFromOpenBuildings + s.buildingHeightsFromNeighbours + s.buildingHeightsFromRules;
+    expect(s.buildingHeightsFromOpenBuildings / total).toBeGreaterThan(0.5);
+    expect(s.buildingHeightsFromRules / total).toBeLessThan(0.1);
+    // Nothing built on the carriageway or the footpaths (rounding slivers only).
+    const all = union(...footprints.flatMap((f) => f.polys.map((p) => difference(regionFromRings([p.outer]), regionFromRings(p.holes)))));
+    expect(area(intersect(all, regions.carriageway))).toBeLessThan(5);
+    expect(area(intersect(all, regions.footpath))).toBeLessThan(5);
+    for (const f of footprints) {
+      expect(f.height).toBeGreaterThanOrEqual(3);
+      expect(f.height).toBeLessThanOrEqual(100);
+    }
+    expect(manifest.attribution.some((a) => a.includes("Overture"))).toBe(true);
+    expect(manifest.attribution.some((a) => a.includes("Google Open Buildings 2.5D"))).toBe(true);
   });
 
   it("signals the junctions OSM tags with traffic lights", async () => {

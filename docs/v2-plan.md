@@ -2,7 +2,7 @@
 
 11 Dec 2026. It builds on [v1-audit.md](v1-audit.md).
 
-**Status: approved on 11 Dec 2026, with every recommendation in the decisions table (D1–D9) accepted.** D1 still needs a licence check before we pick the dataset. D9 means the Phase 1 box is lat 21.125–21.170, lon 79.030–79.095.
+**Status: approved on 11 Dec 2026, with every recommendation in the decisions table (D1–D9) accepted.** D1 was settled on 11 Dec 2026 by ADR 0004: Overture Maps buildings for footprints, Google Open Buildings 2.5D for heights. D9 means the Phase 1 box is lat 21.125–21.170, lon 79.030–79.095.
 
 ## The short version
 

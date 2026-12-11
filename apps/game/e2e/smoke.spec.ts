@@ -15,7 +15,8 @@ test("title screen → Start → ride the scooter for 30 s → Continue", async 
 
   // In game: canvas renders and the frame counter starts reporting.
   await expect(page.locator("canvas")).toBeVisible({ timeout: 30_000 });
-  await expect.poll(async () => Number(await page.getByTestId("fps").textContent()), { timeout: 15_000 }).toBeGreaterThan(0);
+  // Software rendering (SwiftShader) compiles shaders and builds colliders slowly: allow a minute.
+  await expect.poll(async () => Number(await page.getByTestId("fps").textContent()), { timeout: 60_000 }).toBeGreaterThan(0);
 
   // The scooter is parked within reach of the spawn point.
   await expect(page.getByTestId("ride-prompt")).toContainText("ride", { timeout: 10_000 });
@@ -35,7 +36,8 @@ test("title screen → Start → ride the scooter for 30 s → Continue", async 
 
   // Back to the title: the save now exists, so Continue and New game appear.
   await page.getByRole("button", { name: "Menu" }).click();
-  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+  // Software rendering can take over a second a frame, so the click may wait for the frame to end.
+  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "New game" })).toBeVisible();
 
   // Continue survives a reload (saved in IndexedDB, not just memory).

@@ -1,6 +1,6 @@
 # ADR 0004: Extra building footprints and heights (plan D1)
 
-11 Dec 2026 · **Proposed: waiting for your approval.** Nothing below is downloaded or used yet. It's needed in M2 (buildings), not in M1 (roads).
+11 Dec 2026 · **Accepted** (approved 11 Dec 2026, at the end of M1).
 
 ## Problem
 
@@ -15,7 +15,7 @@ OSM has 3,151 buildings across the whole 22 km² Phase 1 box (about 140 per km²
 | **Google Open Buildings 2.5D Temporal** | A yearly raster (2016–2023) of building presence, count and **height**, with a reported mean height error of 1.5 m (less than one storey). Covers India | Your choice of **CC BY 4.0 or ODbL** | Gives estimated heights for the buildings OSM leaves untagged. It's distributed through Google Earth Engine, so the export method is still to be checked (TODO-VERIFY) |
 | Microsoft Global ML Building Footprints | Footprints, including about 110 M for India in its 2024 update. No confirmed height data for India | The repo now says **CDLA Permissive 2.0**. Older copies say ODbL | Also inside Overture. The licence change needs reading from the repo's LICENSE file before any direct use |
 
-## Proposed decision
+## Decision
 
 1. **Footprints: Overture Maps buildings**, filtered to our bounding box and pinned to a dated release in `data/raw/`. It already merges OSM, Google and Microsoft and removes duplicates, and it's under the same ODbL licence we already follow for OSM, so there's no new licence family.
 2. **Heights: Google Open Buildings 2.5D Temporal, used under CC BY 4.0**, sampled at each footprint for any building with no height tag. Our area rules (old city 2–3 floors and so on) remain the fallback.
