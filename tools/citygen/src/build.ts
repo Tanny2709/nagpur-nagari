@@ -111,6 +111,8 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
       commercialBuildings: buildingStats.commercial,
       trees: props.trees.length / 4,
       streetLights: props.lamps.length / 4,
+      utilityPoles: props.poles.length / 3,
+      wireSpans: props.wires.length / 2,
     },
     attribution: [
       "Map data © OpenStreetMap contributors (ODbL)",

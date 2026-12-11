@@ -1,4 +1,5 @@
-// Street dressing: street lights along main roads, and trees. OSM maps neither around Zero Mile.
+// Street dressing: street lights along main roads, utility poles with overhead wires along side
+// streets, and trees. OSM maps neither around Zero Mile.
 // Trees follow ESA WorldCover (10 m): dense where it sees tree cover, sparse on grass and bare
 // ground, plus street trees along footpaths; parks are planted densely. Individual trees and all
 // lamps are placed by rule, not where real ones stand. Written to props.json; the game
@@ -7,7 +8,7 @@
 import type { Landmark } from "./areas.ts";
 import type { Projection, XY } from "./geo.ts";
 import { LandCover, type LandcoverMeta, landcoverSampler } from "./fetch-landcover.ts";
-import type { Region } from "./geom/poly.ts";
+import { pointInRegion, type Region } from "./geom/poly.ts";
 import type { Footprint } from "./buildings.ts";
 import { isRaised, type RoadNetwork } from "./roads/network.ts";
 
@@ -19,6 +20,14 @@ const LAMP_STREETS = new Set(["trunk", "primary", "secondary", "tertiary"]);
 const LAMP_JUNCTION_CLEAR_M = 14;
 /** Medians at least this wide get a double-armed lamp instead of kerbside ones. */
 const LAMP_MEDIAN_MIN_M = 0.8;
+
+/** Overhead power lines run along side streets; main roads mostly have theirs underground. */
+const POLE_STREETS = new Set(["tertiary", "unclassified", "residential", "living_street"]);
+const POLE_SPACING_M = 35;
+/** Poles further apart than this (a gap where one couldn't stand) get no wire between them. */
+const WIRE_MAX_M = 75;
+/** Longest span added between chains (across junctions). */
+const JOIN_MAX_M = 45;
 
 const STREET_TREE_STREETS = new Set(["secondary", "tertiary", "unclassified", "residential", "living_street"]);
 const STREET_TREE_SPACING_M = 14;
@@ -87,6 +96,10 @@ export interface Props {
   trees: number[];
   /** Flat [x, z, heading, arms] per lamp: heading is the three.js rotation.y that turns the arm (+x) over the road; arms 1 or 2. */
   lamps: number[];
+  /** Flat [x, z, heading] per utility pole: heading is the rotation.y of its cross-arm (along the street). */
+  poles: number[];
+  /** Flat [a, b] pole indices joined by overhead wires. */
+  wires: number[];
 }
 
 /** Points every `step` metres along a polyline, with the direction there. */
@@ -131,6 +144,8 @@ export function placeProps(
     const ring: XY[] = Array.from({ length: 24 }, (_, k) => [l.x + (l.radiusM + 1) * Math.cos((k / 24) * 2 * Math.PI), l.y + (l.radiusM + 1) * Math.sin((k / 24) * 2 * Math.PI)]);
     mask.fillRings([ring], RESERVED);
   }
+  // Exact, for the few hundred lamps and poles: the 1 m mask misses slivers of road.
+  const onRoad = (p: XY) => [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].some(([dx, dy]) => pointInRegion([p[0] + dx, p[1] + dy], regions.carriageway));
   const inside = (p: XY) => p[0] >= rect.minX && p[0] < rect.maxX && p[1] >= rect.minY && p[1] < rect.maxY;
   const junctions = [...net.nodes.values()].filter((n) => new Set(n.edges).size >= 3).map((n) => n.p);
   const nearJunction = (p: XY) => junctions.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < LAMP_JUNCTION_CLEAR_M);
@@ -164,9 +179,69 @@ export function placeProps(
         const off = e.p.width / 2 + 0.5;
         const q: XY = [p[0] + left[0] * off * side, p[1] + left[1] * off * side];
         // Another road can start just past this one's kerb (slip roads, parallel service roads).
-        if (mask.at(q[0], q[1]) & (BUILT | WATER | RESERVED) || !mask.clear(q[0], q[1], 0.5, ROAD)) continue;
+        if (mask.at(q[0], q[1]) & (BUILT | WATER | RESERVED) || !mask.clear(q[0], q[1], 0.5, ROAD) || onRoad(q)) continue;
         addLamp(q, angle([-left[0] * side, -left[1] * side]), 1);
       }
+    }
+  }
+
+  // --- utility poles and wires, along one side of each side street ---
+  const poles: number[] = [];
+  const wires: number[] = [];
+  const poleAt: XY[] = [];
+  for (const e of net.edges) {
+    if (!e.p.drivable || !POLE_STREETS.has(e.p.highway) || isRaised(e)) continue;
+    let prev = -1;
+    let prevAt: XY | undefined;
+    for (const { p, dir } of along(e.pts, POLE_SPACING_M, 8)) {
+      const left: XY = [-dir[1], dir[0]];
+      // On the outer edge of the footpath, or just off the road where there is none.
+      const off = e.p.width / 2 + (e.p.footLeft > 0 ? e.p.footLeft - 0.3 : 0.8);
+      const q: XY = [p[0] + left[0] * off, p[1] + left[1] * off];
+      const ok =
+        inside(q) &&
+        !(mask.at(q[0], q[1]) & (BUILT | WATER | RESERVED)) &&
+        mask.clear(q[0], q[1], 0.4, ROAD) &&
+        !onRoad(q) &&
+        !lampAt.some((l) => Math.hypot(l[0] - q[0], l[1] - q[1]) < 4) &&
+        !poleAt.some((l) => Math.hypot(l[0] - q[0], l[1] - q[1]) < 10);
+      if (!ok) continue;
+      const idx = poleAt.length;
+      poleAt.push(q);
+      poles.push(r2(q[0]), r2(-q[1]), r2(Math.atan2(dir[1], dir[0])));
+      if (prev >= 0 && prevAt && Math.hypot(prevAt[0] - q[0], prevAt[1] - q[1]) <= WIRE_MAX_M) wires.push(prev, idx);
+      prev = idx;
+      prevAt = q;
+    }
+  }
+
+  // Join the chains across junctions: a pole with fewer than two wires takes its nearest
+  // neighbour within reach, if the span doesn't pass over a building.
+  const degree = new Array(poleAt.length).fill(0);
+  const linked = new Set<string>();
+  for (let k = 0; k < wires.length; k += 2) {
+    degree[wires[k]]++;
+    degree[wires[k + 1]]++;
+    linked.add(`${wires[k]},${wires[k + 1]}`).add(`${wires[k + 1]},${wires[k]}`);
+  }
+  const overBuilding = (a: XY, b: XY) => {
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2);
+    for (let t = 1; t < n; t++) if (mask.at(a[0] + ((b[0] - a[0]) * t) / n, a[1] + ((b[1] - a[1]) * t) / n) & BUILT) return true;
+    return false;
+  };
+  for (let i = 0; i < poleAt.length; i++) {
+    if (degree[i] >= 2) continue;
+    const near = poleAt
+      .map((q, j) => ({ j, d: Math.hypot(q[0] - poleAt[i][0], q[1] - poleAt[i][1]) }))
+      .filter(({ j, d }) => j !== i && d <= JOIN_MAX_M && degree[j] < 3 && !linked.has(`${i},${j}`))
+      .sort((a, b) => a.d - b.d);
+    for (const { j } of near) {
+      if (degree[i] >= 2) break;
+      if (overBuilding(poleAt[i], poleAt[j])) continue;
+      wires.push(i, j);
+      linked.add(`${i},${j}`).add(`${j},${i}`);
+      degree[i]++;
+      degree[j]++;
     }
   }
 
@@ -178,7 +253,7 @@ export function placeProps(
   const tooClose = (p: XY, d: number) => {
     const [i, j] = [Math.floor(p[0] / 8), Math.floor(p[1] / 8)];
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (const q of grid.get(`${i + di},${j + dj}`) ?? []) if (Math.hypot(q[0] - p[0], q[1] - p[1]) < d) return true;
-    return lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3);
+    return lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3) || poleAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3);
   };
   const addTree = (p: XY, seed: number) => {
     treeAt.push(p);
@@ -227,6 +302,6 @@ export function placeProps(
         addTree(p, i * 7919 + j * 104729 + salt);
       }
   }
-  return { trees, lamps };
+  return { trees, lamps, poles, wires };
 }
 

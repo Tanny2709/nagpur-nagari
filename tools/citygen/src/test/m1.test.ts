@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { loadArea } from "../areas.ts";
 import { build, type BuildResult } from "../build.ts";
 import { latestRawDate, readRaw } from "../fetch.ts";
-import { area, clipToRect, difference, intersect, regionFromRings, toPolygons, triangulate, triangulationArea, union } from "../geom/poly.ts";
+import { area, clipToRect, difference, intersect, pointInRegion, regionFromRings, toPolygons, triangulate, triangulationArea, union } from "../geom/poly.ts";
 import { groundRegions } from "../roads/surfaces.ts";
 import { rasterize } from "../terrain.ts";
 import { vincenty } from "./helpers.ts";
@@ -139,15 +139,32 @@ suite("M1 build on real data", () => {
     expect(props.lamps.length / 4).toBeGreaterThan(50);
     expect(props.trees.length / 4).toBeGreaterThan(500);
     const built = union(...footprints.flatMap((f) => f.polys.map((p) => regionFromRings([p.outer]))));
-    const square = (x: number, y: number, r: number) => regionFromRings([[[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]]]);
-    for (let k = 0; k < props.lamps.length; k += 4) {
-      const [x, y] = [props.lamps[k], -props.lamps[k + 1]];
-      expect(area(intersect(square(x, y, 0.1), regions.carriageway))).toBe(0);
-    }
-    for (let k = 0; k < props.trees.length; k += 4) {
-      const [x, y] = [props.trees[k], -props.trees[k + 1]];
-      expect(area(intersect(square(x, y, 0.5), regions.paved))).toBe(0);
-      expect(area(intersect(square(x, y, 0.5), built))).toBe(0);
+    // Every prop's footprint as one region, intersected once (per-prop calls take minutes).
+    const squares = (flat: number[], stride: number, r: number) => {
+      const rings: [number, number][][] = [];
+      for (let k = 0; k < flat.length; k += stride) {
+        const [x, y] = [flat[k], -flat[k + 1]];
+        rings.push([[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]]);
+      }
+      return union(regionFromRings(rings));
+    };
+    expect(area(intersect(squares(props.lamps, 4, 0.1), regions.carriageway))).toBe(0);
+    const trees = squares(props.trees, 4, 0.5);
+    expect(area(intersect(trees, regions.paved))).toBe(0);
+    expect(area(intersect(trees, built))).toBe(0);
+  });
+
+  it("runs utility poles along side streets, off the road, with wires between near neighbours", async () => {
+    const { props, regions } = await get();
+    const n = props.poles.length / 3;
+    expect(n).toBeGreaterThan(50);
+    for (let k = 0; k < props.poles.length; k += 3) expect(pointInRegion([props.poles[k], -props.poles[k + 1]], regions.carriageway)).toBe(false);
+    expect(props.wires.length / 2).toBeGreaterThan(n * 0.7);
+    for (let k = 0; k < props.wires.length; k += 2) {
+      const [a, b] = [props.wires[k], props.wires[k + 1]];
+      expect(a).not.toBe(b);
+      expect(Math.max(a, b)).toBeLessThan(n);
+      expect(Math.hypot(props.poles[a * 3] - props.poles[b * 3], props.poles[a * 3 + 1] - props.poles[b * 3 + 1])).toBeLessThanOrEqual(75);
     }
   });
 

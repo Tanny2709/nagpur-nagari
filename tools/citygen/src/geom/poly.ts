@@ -150,6 +150,21 @@ export function pointInRing([x, y]: XY, ring: Ring): boolean {
   return inside;
 }
 
+/**
+ * Exact point-in-region test (even-odd over all paths, so holes count as outside), for
+ * Clipper output where outers and holes never overlap. Linear in the region's vertex count.
+ */
+export function pointInRegion([x, y]: XY, r: Region): boolean {
+  const px = x * S, py = y * S;
+  let inside = false;
+  for (const path of r)
+    for (let i = 0, j = path.length - 1; i < path.length; j = i++) {
+      const a = path[i], b = path[j];
+      if (a.y > py !== b.y > py && px < ((b.x - a.x) * (py - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    }
+  return inside;
+}
+
 /** Inserts points so no edge is longer than maxLen (so draped surfaces follow the terrain). */
 export function densifyRing(ring: Ring, maxLen: number): Ring {
   const out: Ring = [];

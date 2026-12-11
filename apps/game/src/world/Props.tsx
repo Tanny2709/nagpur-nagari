@@ -7,17 +7,26 @@
 import { useRapier } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
-import { AdditiveBlending, BoxGeometry, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D } from "three";
+import { AdditiveBlending, BoxGeometry, BufferGeometry, LineBasicMaterial, LineSegments, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D } from "three";
 import { QUALITY } from "../quality";
 import type { Quality } from "../save";
 import { useGame } from "../store";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { groundAt } from "./ground";
 import { nightUniform } from "./sky";
 
 export interface PropsFile {
   trees: number[];
   lamps: number[];
+  /** [x, z, heading] per utility pole, and [a, b] pole pairs joined by wires (absent before M2). */
+  poles?: number[];
+  wires?: number[];
 }
+
+const UTILITY_POLE_H = 8;
+/** Wire attachment points across the cross-arm, metres from the pole. */
+const WIRE_OFFSETS = [-0.65, 0, 0.65];
+const WIRE_SEGMENTS = 8;
 
 const POLE_H = 9;
 const ARM_REACH = 1.7;
@@ -40,7 +49,7 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
   const ctx = useRapier();
   const ready = useGame((s) => s.city?.status === "ready");
   const [data, setData] = useState<PropsFile>();
-  const [meshes, setMeshes] = useState<InstancedMesh[]>([]);
+  const [meshes, setMeshes] = useState<(InstancedMesh | LineSegments)[]>([]);
 
   const parts = useMemo(() => {
     const metal = new MeshStandardMaterial({ color: "#8d8f8c", roughness: 0.5, metalness: 0.3 });
@@ -60,9 +69,16 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     }
     pool.setAttribute("color", new Float32BufferAttribute(fade, 3));
     poolMat.vertexColors = true;
+    const concrete = new MeshStandardMaterial({ color: "#a39e94", roughness: 0.9 });
+    const wireMat = new LineBasicMaterial({ color: "#222222" });
+    // Tapered square concrete pole with a cross-arm across the street (local z).
+    const utilityPole = mergeGeometries([
+      new CylinderGeometry(0.08, 0.13, UTILITY_POLE_H, 4, 1, true).rotateY(Math.PI / 4).translate(0, UTILITY_POLE_H / 2, 0),
+      new BoxGeometry(0.1, 0.1, 1.7).translate(0, UTILITY_POLE_H - 0.4, 0),
+    ]);
     const trunk = new CylinderGeometry(0.13, 0.2, TRUNK_H, 5, 1, true).translate(0, TRUNK_H / 2, 0);
     const crown = new IcosahedronGeometry(1, 0);
-    return { metal, bark, leaves, lampHead, poolMat, pole, arm, head, pool, trunk, crown };
+    return { metal, bark, leaves, lampHead, poolMat, concrete, wireMat, pole, arm, head, pool, utilityPole, trunk, crown };
   }, []);
   useEffect(() => () => Object.values(parts).forEach((p) => p.dispose()), [parts]);
 
@@ -81,7 +97,7 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     if (!ready || !data) return;
     const { world, rapier } = ctx;
     const colliders: ReturnType<typeof world.createCollider>[] = [];
-    let built: InstancedMesh[] = [];
+    let built: (InstancedMesh | LineSegments)[] = [];
     let frame = 0;
     // City colliders reach the query pipeline a frame or two after "ready": wait until a ray hits.
     const probe = () => {
@@ -97,11 +113,14 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     return () => {
       cancelAnimationFrame(frame);
       for (const c of colliders) world.removeCollider(c, false);
-      for (const mesh of built) mesh.dispose();
+      for (const mesh of built) {
+        if (mesh instanceof LineSegments) mesh.geometry.dispose();
+        else mesh.dispose();
+      }
       setMeshes([]);
     };
 
-    function build(data: PropsFile): InstancedMesh[] {
+    function build(data: PropsFile): (InstancedMesh | LineSegments)[] {
       const o = new Object3D();
       const m = new Matrix4();
       const treeStep = 4 * QUALITY[quality].treeStride;
@@ -164,14 +183,57 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
         colliders.push(world.createCollider(rapier.ColliderDesc.cylinder((TRUNK_H * scale) / 2, 0.22 * scale).setTranslation(x, y + (TRUNK_H * scale) / 2, z)));
       });
 
+      // Utility poles, and three sagging wires per span as one line mesh.
+      const poleData = data.poles ?? [];
+      const utility: { x: number; y: number; z: number; across: [number, number] }[] = [];
+      for (let k = 0; k < poleData.length; k += 3) {
+        const [x, z, heading] = poleData.slice(k, k + 3);
+        const y = groundAt(ctx, x, z) ?? Number.NaN;
+        // rotation.y turns +z to (sin, 0, cos): the cross-arm's direction.
+        utility.push({ x, y, z, across: [Math.sin(heading), Math.cos(heading)] });
+      }
+      const placed = utility.filter((u) => Number.isFinite(u.y));
+      const utilityMesh = new InstancedMesh(parts.utilityPole, parts.concrete, placed.length);
+      placed.forEach((u, i) => {
+        o.position.set(u.x, u.y, u.z);
+        o.rotation.set(0, Math.atan2(u.across[0], u.across[1]), 0);
+        o.scale.setScalar(1);
+        o.updateMatrix();
+        utilityMesh.setMatrixAt(i, o.matrix);
+        colliders.push(world.createCollider(rapier.ColliderDesc.cylinder(UTILITY_POLE_H / 2, 0.14).setTranslation(u.x, u.y + UTILITY_POLE_H / 2, u.z)));
+      });
+      const wirePts: number[] = [];
+      const wireData = data.wires ?? [];
+      for (let k = 0; k < wireData.length; k += 2) {
+        const a = utility[wireData[k]], b = utility[wireData[k + 1]];
+        if (!a || !b || !Number.isFinite(a.y) || !Number.isFinite(b.y)) continue;
+        // Keep wires from crossing when the two arms point opposite ways.
+        const flip = a.across[0] * b.across[0] + a.across[1] * b.across[1] < 0 ? -1 : 1;
+        const span = Math.hypot(b.x - a.x, b.z - a.z);
+        const sag = 0.012 * span;
+        for (const off of WIRE_OFFSETS) {
+          const ax = a.x + a.across[0] * off, az = a.z + a.across[1] * off, ay = a.y + UTILITY_POLE_H - 0.35;
+          const bx = b.x + b.across[0] * off * flip, bz = b.z + b.across[1] * off * flip, by = b.y + UTILITY_POLE_H - 0.35;
+          for (let t = 0; t < WIRE_SEGMENTS; t++) {
+            for (const f of [t / WIRE_SEGMENTS, (t + 1) / WIRE_SEGMENTS])
+              wirePts.push(ax + (bx - ax) * f, ay + (by - ay) * f - sag * 4 * f * (1 - f), az + (bz - az) * f);
+          }
+        }
+      }
+      const wireGeom = new BufferGeometry();
+      wireGeom.setAttribute("position", new Float32BufferAttribute(wirePts, 3));
+      wireGeom.computeBoundingSphere();
+      const wiresMesh = new LineSegments(wireGeom, parts.wireMat);
+      wiresMesh.matrixAutoUpdate = false;
+
       pools.renderOrder = 1;
       pools.visible = false;
-      const all = [poles, armMesh, heads, pools, trunks, crowns];
+      const all = [poles, armMesh, heads, pools, utilityMesh, trunks, crowns];
       for (const mesh of all) {
         mesh.matrixAutoUpdate = false;
         mesh.computeBoundingSphere();
       }
-      return all;
+      return [...all, wiresMesh];
     }
   }, [ready, data, ctx, parts, quality]);
 

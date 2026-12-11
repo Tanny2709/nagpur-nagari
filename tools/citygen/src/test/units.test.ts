@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeProjection } from "../geo.ts";
-import { area, bufferLines, difference, offset, regionFromRings, toPolygons, triangulate, triangulationArea } from "../geom/poly.ts";
+import { area, bufferLines, difference, offset, pointInRegion, regionFromRings, toPolygons, triangulate, triangulationArea } from "../geom/poly.ts";
 import { buildLaneGraph } from "../roads/lanegraph.ts";
 import { laneOffset } from "../roads/markings.ts";
 import { buildNetwork, LAYER_HEIGHT_M, MAX_GRADE } from "../roads/network.ts";
@@ -168,5 +168,16 @@ describe("flyovers", () => {
     expect(atJoin).toBeCloseTo(LAYER_HEIGHT_M);
     expect(atFar).toBe(0); // 300 m away: past the 140 m ramp
     expect(LAYER_HEIGHT_M / MAX_GRADE).toBeLessThanOrEqual(300);
+  });
+});
+
+describe("pointInRegion", () => {
+  it("is exact and treats holes as outside", () => {
+    const square = (c: number, r: number): [number, number][] => [[c - r, c - r], [c + r, c - r], [c + r, c + r], [c - r, c + r]];
+    const ring = difference(regionFromRings([square(0, 10)]), regionFromRings([square(0, 4)]));
+    expect(pointInRegion([7, 0], ring)).toBe(true);
+    expect(pointInRegion([0, 0], ring)).toBe(false); // in the hole
+    expect(pointInRegion([10.05, 0], ring)).toBe(false);
+    expect(pointInRegion([9.95, 0], ring)).toBe(true);
   });
 });

@@ -334,8 +334,10 @@
     "buildingsDroppedOnRoads": 15,
     "shopWalls": 227,
     "commercialBuildings": 1084,
-    "trees": 3872,
+    "trees": 3871,
     "streetLights": 193,
+    "utilityPoles": 153,
+    "wireSpans": 140,
     "triangles": 175123,
     "tileBytes": 1287500
   },
@@ -348,7 +350,7 @@
   ],
   "props": {
     "url": "props.json",
-    "bytes": 86142,
-    "sha256": "6addefd14281336670ea09f2daec8f39a26183a265a05ba1fcf6f0ccc8f02c8f"
+    "bytes": 90096,
+    "sha256": "2faaf8e96a75e7133631bacb9d2522ea64fb88f44785ab5feec56df7e927f1b0"
   }
 }
