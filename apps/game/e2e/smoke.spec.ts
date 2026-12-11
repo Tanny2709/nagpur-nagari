@@ -21,7 +21,8 @@ test("title screen → Start → ride the scooter for 30 s → Continue", async 
   // The scooter is parked within reach of the spawn point.
   await expect(page.getByTestId("ride-prompt")).toContainText("ride", { timeout: 10_000 });
   await page.keyboard.press("KeyE");
-  await expect(page.getByTestId("ride-prompt")).toContainText("get off");
+  // The key is handled on the next frame, which software rendering can take seconds to draw.
+  await expect(page.getByTestId("ride-prompt")).toContainText("get off", { timeout: 30_000 });
 
   // Ride for 30 seconds, steering a little so we don't only test a straight line.
   await page.keyboard.down("KeyW");

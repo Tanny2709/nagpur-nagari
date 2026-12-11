@@ -2,7 +2,7 @@
 // IndexedDB first, localStorage if IndexedDB is unavailable (private mode, old WebViews),
 // memory as a last resort so the game still runs.
 
-export type Quality = "low" | "high";
+export type Quality = "low" | "medium" | "high";
 
 export const SAVE_VERSION = 1;
 
@@ -35,7 +35,7 @@ export function newGame(now = Date.now()): SaveGame {
 
 export function defaultSettings(): Settings {
   const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-  return { quality: touch ? "low" : "high" };
+  return { quality: touch ? "medium" : "high" };
 }
 
 /** Accepts only well-formed saves of a version we understand; anything else counts as no save. */
@@ -59,7 +59,7 @@ export function parseSettings(raw: unknown): Settings {
   const d = defaultSettings();
   if (!raw || typeof raw !== "object") return d;
   const q = (raw as Partial<Settings>).quality;
-  return { quality: q === "low" || q === "high" ? q : d.quality };
+  return { quality: q === "low" || q === "medium" || q === "high" ? q : d.quality };
 }
 
 export function createSaveStore(kv: KV) {

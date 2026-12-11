@@ -1,10 +1,13 @@
 // Buildings (plan D1, ADR 0004): Overture footprints, heights from OSM tags, then Google Open
 // Buildings 2.5D, then area rules. Footprints are kept off roads and footpaths.
-// Still placeholder boxes: the facade kit replaces the walls later in M2.
+// Walls carry a facade attribute the game's shader draws storeys, windows and shopfronts from
+// (apps/game/src/world/facade.ts); the bought facade kit can replace it later.
 
 import proj4 from "proj4";
 import type { RawData } from "./fetch.ts";
+import type { Landmark } from "./areas.ts";
 import type { Projection, XY } from "./geo.ts";
+import type { RoadEdge } from "./roads/network.ts";
 import { area, clipToRect, difference, intersect, type Polygon, pointInRing, type Region, regionFromRings, type Ring, toPolygons, triangulate, union } from "./geom/poly.ts";
 import { rings as osmRings } from "./landcover.ts";
 import { type TileSink, toGame } from "./mesh.ts";
@@ -20,7 +23,26 @@ export interface Footprint {
   heightSource: HeightSource;
   /** OSM tags when the footprint came from OSM. */
   tags?: Record<string, string>;
+  /** Temples, mosques, churches, gurdwaras: plain walls, never shopfronts or signs. */
+  worship: boolean;
+  /** OSM or Overture says there is a shop, bank, café or office here: shopfronts on any street. */
+  commercial: boolean;
 }
+
+/** Facade kinds, as the game's shader reads them. */
+export const FacadeKind = { plain: 0, shop: 1, worship: 2 } as const;
+
+const WORSHIP_BUILDING = new Set(["temple", "mosque", "church", "chapel", "cathedral", "shrine", "gurdwara", "synagogue", "monastery", "religious"]);
+const COMMERCIAL_BUILDING = new Set(["commercial", "retail", "shop", "kiosk", "office"]);
+const COMMERCIAL_AMENITY = new Set(["restaurant", "cafe", "fast_food", "bank", "pharmacy", "bar", "ice_cream", "marketplace", "clinic"]);
+/** A shop-like OSM point counts for buildings it is inside or this close to. */
+const POI_REACH_M = 10;
+const isCommercial = (tags: Record<string, string> | undefined, overtureClass?: string) =>
+  COMMERCIAL_BUILDING.has(tags?.building ?? "") || COMMERCIAL_BUILDING.has(overtureClass ?? "") || !!tags?.shop;
+const isPoi = (t: Record<string, string>) => !!t.shop || !!t.craft || !!t.office || COMMERCIAL_AMENITY.has(t.amenity ?? "");
+
+const isWorship = (tags: Record<string, string> | undefined, overtureClass?: string) =>
+  tags?.amenity === "place_of_worship" || WORSHIP_BUILDING.has(tags?.building ?? "") || WORSHIP_BUILDING.has(overtureClass ?? "");
 
 /** Fewer detected cells than this share of the footprint and we fall back to rules. */
 const MIN_BUILT_SHARE = 0.25;
@@ -28,10 +50,20 @@ const MIN_BUILT_CELLS = 4;
 /** Footprints losing more than this share to roads are dropped (misplaced or mis-detected). */
 const MAX_ROAD_SHARE = 0.5;
 const MIN_AREA_M2 = 8;
+const STOREY_M = 3.2;
+/** Target window bay width; each wall gets a whole number of bays so windows meet the corners. */
+const BAY_M = 3.4;
+/** Main roads whose frontage gets shopfronts. */
+const SHOP_STREETS = new Set(["trunk", "primary", "secondary", "tertiary"]);
+const ANY_STREET = new Set(["trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service", "trunk_link", "primary_link", "secondary_link", "tertiary_link"]);
+/** A wall is a shopfront when it faces a main road no further than this past the road's footpath. */
+const SHOP_SETBACK_M = 6;
 /** Unmeasured buildings take the median height of measured ones within this distance. */
 const NEIGHBOUR_M = 60;
-const STOREY_M = 3.2;
 const PAVED_CELL_M = 50;
+
+/** Lime-washed off-white for places of worship. */
+const WORSHIP_COLOUR: [number, number, number] = [0.96, 0.94, 0.88];
 
 const FACADE: [number, number, number][] = [
   [0.91, 0.85, 0.71], [0.95, 0.89, 0.78], [0.85, 0.71, 0.54], [0.79, 0.55, 0.42], [0.91, 0.77, 0.42],
@@ -95,6 +127,7 @@ function heightSampler(h: NonNullable<RawData["buildings"]>["heights"]) {
 
 export interface BuildingStats {
   buildings: number;
+  commercial: number;
   heightFromOsm: number;
   heightFromOpenBuildings: number;
   heightFromNeighbours: number;
@@ -102,11 +135,21 @@ export interface BuildingStats {
   droppedOnRoads: number;
 }
 
-export function collectBuildings(raw: RawData, proj: Projection, osmPos: Map<number, XY>, osmWays: Map<number, number[]>, paved: Region): { footprints: Footprint[]; stats: BuildingStats } {
+export function collectBuildings(
+  raw: RawData,
+  proj: Projection,
+  osmPos: Map<number, XY>,
+  osmWays: Map<number, number[]>,
+  roads: Region,
+  landmarks: Landmark[] = [],
+): { footprints: Footprint[]; stats: BuildingStats } {
+  // Hand-made landmarks keep their ground, like roads do.
+  const circle = (l: Landmark): Ring => Array.from({ length: 32 }, (_, k) => [l.x + l.radiusM * Math.cos((k / 32) * 2 * Math.PI), l.y + l.radiusM * Math.sin((k / 32) * 2 * Math.PI)] as XY);
+  const paved = landmarks.length ? union(roads, regionFromRings(landmarks.map(circle))) : roads;
   const osmById = new Map<string, Record<string, string>>();
   for (const e of raw.osm.elements) if (e.tags?.building && e.type !== "node") osmById.set(`${e.type[0]}${e.id}`, e.tags);
 
-  type Candidate = { seed: number; rings: Ring[][]; tags?: Record<string, string>; sampled?: number };
+  type Candidate = { seed: number; rings: Ring[][]; tags?: Record<string, string>; sampled?: number; worship: boolean; commercial: boolean };
   const candidates: Candidate[] = [];
   if (raw.buildings) {
     const sample = heightSampler(raw.buildings.heights);
@@ -118,12 +161,14 @@ export function collectBuildings(raw: RawData, proj: Projection, osmPos: Map<num
         rings: polys.map((poly) => poly.map((ring) => ring.map(([lon, lat]) => proj.toLocal(lat, lon)))),
         tags: tags ?? (b.height ? { height: String(b.height) } : b.floors ? { "building:levels": String(b.floors) } : undefined),
         sampled: sample(polys[0]),
+        worship: isWorship(tags, b.cls),
+        commercial: isCommercial(tags, b.cls),
       });
     }
   } else {
     for (const e of raw.osm.elements) {
       if (!e.tags?.building || e.type === "node") continue;
-      candidates.push({ seed: e.id, rings: osmRings(raw.osm, e, osmPos, osmWays).map((r) => [r]), tags: e.tags });
+      candidates.push({ seed: e.id, rings: osmRings(raw.osm, e, osmPos, osmWays).map((r) => [r]), tags: e.tags, worship: isWorship(e.tags), commercial: isCommercial(e.tags) });
     }
   }
 
@@ -139,7 +184,7 @@ export function collectBuildings(raw: RawData, proj: Projection, osmPos: Map<num
     return parts.length ? union(...parts) : [];
   };
 
-  const stats: BuildingStats = { buildings: 0, heightFromOsm: 0, heightFromOpenBuildings: 0, heightFromNeighbours: 0, heightFromRules: 0, droppedOnRoads: 0 };
+  const stats: BuildingStats = { buildings: 0, commercial: 0, heightFromOsm: 0, heightFromOpenBuildings: 0, heightFromNeighbours: 0, heightFromRules: 0, droppedOnRoads: 0 };
   const footprints: Footprint[] = [];
   for (const c of candidates) {
     // Each polygon is [outer, ...holes].
@@ -172,7 +217,23 @@ export function collectBuildings(raw: RawData, proj: Projection, osmPos: Map<num
       height = 0; // filled from measured neighbours below
       heightSource = "rule";
     }
-    footprints.push({ seed: c.seed, polys, height, heightSource, tags: c.tags });
+    footprints.push({ seed: c.seed, polys, height, heightSource, tags: c.tags, worship: c.worship, commercial: c.commercial && !c.worship });
+  }
+
+  // Shop-like OSM points mark the building they are in, or the nearest within POI_REACH_M.
+  for (const e of raw.osm.elements) {
+    if (e.type !== "node" || !e.tags || !isPoi(e.tags) || e.lat === undefined || e.lon === undefined) continue;
+    const at = proj.toLocal(e.lat, e.lon);
+    let best: Footprint | undefined;
+    let bestD = POI_REACH_M;
+    for (const f of footprints) {
+      if (f.worship) continue;
+      for (const p of f.polys) {
+        const d = pointInRing(at, p.outer) ? 0 : distanceToRing(at, p.outer);
+        if (d < bestD) [best, bestD] = [f, d];
+      }
+    }
+    if (best) best.commercial = true;
   }
 
   // Unmeasured buildings: the median measured height within NEIGHBOUR_M, give or take a storey.
@@ -206,6 +267,7 @@ export function collectBuildings(raw: RawData, proj: Projection, osmPos: Map<num
   for (const f of footprints) {
     f.height = Math.min(100, Math.max(3, f.height));
     stats.buildings++;
+    if (f.commercial) stats.commercial++;
     if (f.heightSource === "osm") stats.heightFromOsm++;
     else if (f.heightSource === "open-buildings") stats.heightFromOpenBuildings++;
     else if (f.heightSource === "neighbours") stats.heightFromNeighbours++;
@@ -242,8 +304,54 @@ function splitIntoCells(r: Region, cell: number): Map<string, Region> {
   return out;
 }
 
-export function emitBuildings(sink: TileSink, terrain: Terrain, footprints: Footprint[]): number {
+function distanceToRing(p: XY, r: Ring): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let k = 0; k < r.length; k++) {
+    const a = r[k], b = r[(k + 1) % r.length];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]));
+  }
+  return best;
+}
+
+/** Finds walls facing a main road across its footpath: those get shopfronts. */
+export function shopFrontage(edges: RoadEdge[], streets: ReadonlySet<string> = SHOP_STREETS) {
+  const CELL = 25;
+  type Seg = { a: XY; b: XY; reach: number };
+  const grid = new Map<string, Seg[]>();
+  for (const e of edges) {
+    if (!e.p.drivable || !streets.has(e.p.highway) || e.p.layer > 0 || e.lift.some((l) => l > 0.5)) continue;
+    const reach = e.p.width / 2 + Math.max(e.p.footLeft, e.p.footRight) + SHOP_SETBACK_M;
+    for (let k = 0; k + 1 < e.pts.length; k++) {
+      const seg = { a: e.pts[k], b: e.pts[k + 1], reach };
+      const [x0, x1] = [Math.min(seg.a[0], seg.b[0]) - reach, Math.max(seg.a[0], seg.b[0]) + reach];
+      const [y0, y1] = [Math.min(seg.a[1], seg.b[1]) - reach, Math.max(seg.a[1], seg.b[1]) + reach];
+      for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
+        for (let j = Math.floor(y0 / CELL); j <= Math.floor(y1 / CELL); j++) {
+          const key = `${i},${j}`;
+          if (!grid.has(key)) grid.set(key, []);
+          grid.get(key)!.push(seg);
+        }
+    }
+  }
+  return (mid: XY, outward: XY): boolean => {
+    for (const s of grid.get(`${Math.floor(mid[0] / CELL)},${Math.floor(mid[1] / CELL)}`) ?? []) {
+      const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1];
+      const t = Math.max(0, Math.min(1, ((mid[0] - s.a[0]) * dx + (mid[1] - s.a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      const tx = s.a[0] + t * dx - mid[0], ty = s.a[1] + t * dy - mid[1];
+      const d = Math.hypot(tx, ty);
+      if (d <= s.reach && (tx * outward[0] + ty * outward[1]) / (d || 1) > 0.7) return true;
+    }
+    return false;
+  };
+}
+
+export function emitBuildings(sink: TileSink, terrain: Terrain, footprints: Footprint[], roads: RoadEdge[]): { buildings: number; shopWalls: number } {
+  const facesShopStreet = shopFrontage(roads);
+  const facesAnyStreet = shopFrontage(roads, ANY_STREET);
   let count = 0;
+  let shopWalls = 0;
   for (const f of footprints) {
     const all = f.polys.flatMap((p) => p.outer);
     const cx = all.reduce((a, p) => a + p[0], 0) / all.length;
@@ -251,27 +359,47 @@ export function emitBuildings(sink: TileSink, terrain: Terrain, footprints: Foot
     const b = sink.at([cx, cy], "building");
     if (!b) continue;
     count++;
-    const color = FACADE[Math.floor(hash01(f.seed + 7) * FACADE.length)];
+    const color = f.worship ? WORSHIP_COLOUR : FACADE[Math.floor(hash01(f.seed + 7) * FACADE.length)];
     // Sit on the lowest ground under the footprint; walls go 0.5 m below so no gap shows.
-    const base = Math.min(...all.map(([x, y]) => terrain.groundAt(x, y))) - 0.5;
-    const top = base + 0.5 + f.height;
+    const ground = Math.min(...all.map(([x, y]) => terrain.groundAt(x, y)));
+    const base = ground - 0.5;
+    const top = ground + f.height;
+    // Whole storeys, so the roofline meets a floor line.
+    const storeys = Math.max(1, Math.round(f.height / STOREY_M));
+    const seed = hash01(f.seed + 13);
+    const smallHome = ["house", "hut", "shed", "garage", "garages", "roof"].includes(f.tags?.building ?? "");
     for (const poly of f.polys)
       for (const r of [poly.outer, ...poly.holes])
         for (let k = 0; k < r.length; k++) {
           const p = r[k];
           const q = r[(k + 1) % r.length];
-          const v0 = b.vertex(...toGame(p[0], p[1], base), color);
-          const v1 = b.vertex(...toGame(q[0], q[1], base), color);
-          const v2 = b.vertex(...toGame(q[0], q[1], top), color);
-          const v3 = b.vertex(...toGame(p[0], p[1], top), color);
+          const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (len < 1e-3) continue;
+          // Walls too short for a window get none (bays 0).
+          const bays = len < 2.2 ? 0 : Math.max(1, Math.round(len / BAY_M));
+          let kind: number = f.worship ? FacadeKind.worship : FacadeKind.plain;
+          if (kind === FacadeKind.plain && !smallHome && r === poly.outer && len >= 3) {
+            const mid: XY = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+            let n: XY = [(q[1] - p[1]) / len, -(q[0] - p[0]) / len];
+            if (pointInRing([mid[0] + n[0] * 0.2, mid[1] + n[1] * 0.2], poly.outer)) n = [-n[0], -n[1]];
+            if ((f.commercial ? facesAnyStreet : facesShopStreet)(mid, n)) {
+              kind = FacadeKind.shop;
+              shopWalls++;
+            }
+          }
+          const fac = (u: number, y: number): [number, number, number, number] => [u / 256, Math.max(0, (y - ground) / (f.height / storeys)) / 64, seed, kind / 4];
+          const v0 = b.vertex(...toGame(p[0], p[1], base), color, fac(0, base));
+          const v1 = b.vertex(...toGame(q[0], q[1], base), color, fac(bays, base));
+          const v2 = b.vertex(...toGame(q[0], q[1], top), color, fac(bays, top));
+          const v3 = b.vertex(...toGame(p[0], p[1], top), color, fac(0, top));
           b.tri(v0, v1, v2);
           b.tri(v0, v2, v3);
         }
     const roof = triangulate(f.polys);
     const roofColor: [number, number, number] = [color[0] * 0.8, color[1] * 0.8, color[2] * 0.8];
     const start = b.pos.length / 3;
-    for (let k = 0; k < roof.xy.length; k += 2) b.vertex(...toGame(roof.xy[k], roof.xy[k + 1], top), roofColor);
+    for (let k = 0; k < roof.xy.length; k += 2) b.vertex(...toGame(roof.xy[k], roof.xy[k + 1], top), roofColor, [0, 0, seed, 0]);
     for (let k = 0; k < roof.indices.length; k += 3) b.triUp(start + roof.indices[k], start + roof.indices[k + 1], start + roof.indices[k + 2]);
   }
-  return count;
+  return { buildings: count, shopWalls };
 }

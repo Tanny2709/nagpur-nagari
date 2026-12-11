@@ -70,7 +70,8 @@ describe("parseSave", () => {
 
 describe("parseSettings", () => {
   it("falls back to a valid quality", () => {
-    expect(["low", "high"]).toContain(parseSettings({ quality: "potato" }).quality);
+    expect(["low", "medium", "high"]).toContain(parseSettings({ quality: "potato" }).quality);
+    expect(parseSettings({ quality: "medium" }).quality).toBe("medium");
     expect(parseSettings({ quality: "high" }).quality).toBe("high");
   });
 });

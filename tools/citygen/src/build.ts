@@ -1,6 +1,7 @@
 // Raw cache -> game files in apps/game/public/city/<area>/:
 //   manifest.json   tiles, hashes, sources, attribution
 //   roadgraph.json  lane graph (left-hand traffic)
+//   props.json      street lights and trees
 //   tiles/<i>_<j>.glb
 
 import { createHash } from "node:crypto";
@@ -9,6 +10,7 @@ import { join } from "node:path";
 import type { Area } from "./areas.ts";
 import { writeTileGlb } from "./export/gltf.ts";
 import { REPO_ROOT, type RawData } from "./fetch.ts";
+import { placeProps, type Props } from "./props.ts";
 import { collectBuildings, emitBuildings, type Footprint } from "./buildings.ts";
 import { emitLandcover, emitTerrain, parksAndWater } from "./landcover.ts";
 import { TileSink, tileId } from "./mesh.ts";
@@ -27,6 +29,7 @@ export interface BuildResult {
   graph: LaneGraph;
   sink: TileSink;
   footprints: Footprint[];
+  props: Props;
   manifest: Manifest;
 }
 
@@ -41,6 +44,8 @@ export interface Manifest {
   tileSize: number;
   tiles: { id: string; i: number; j: number; url: string; bytes: number; sha256: string; triangles: number; materials: string[] }[];
   roadgraph: { url: string; bytes: number; sha256: string };
+  /** Street lights and trees placed by rule (props.ts). */
+  props?: { url: string; bytes: number; sha256: string };
   source: { osmDate: string; osmTimestamp?: string; hashes: Record<string, string>; dem: string; demDatumM: number };
   stats: Record<string, number>;
   attribution: string[];
@@ -65,9 +70,10 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
   emitWalls(sink, terrain, regions.median, "kerb", MEDIAN_HEIGHT_M);
   emitRaised(sink, terrain, net);
   emitMarkings(sink, terrain, net);
-  const { footprints, stats: buildingStats } = collectBuildings(raw, area.proj, net.osmPos, cover.ways, regions.paved);
-  const buildings = emitBuildings(sink, terrain, footprints);
+  const { footprints, stats: buildingStats } = collectBuildings(raw, area.proj, net.osmPos, cover.ways, regions.paved, area.landmarks);
+  const { buildings, shopWalls } = emitBuildings(sink, terrain, footprints, net.edges);
 
+  const props = placeProps(net, regions, footprints, cover, area.rect, area.landmarks);
   const graph = buildLaneGraph(net, terrain);
   const outDir = join(OUT_ROOT, area.id);
   const T = area.tileSizeM;
@@ -101,6 +107,10 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
       buildingHeightsFromNeighbours: buildingStats.heightFromNeighbours,
       buildingHeightsFromRules: buildingStats.heightFromRules,
       buildingsDroppedOnRoads: buildingStats.droppedOnRoads,
+      shopWalls,
+      commercialBuildings: buildingStats.commercial,
+      trees: props.trees.length / 4,
+      streetLights: props.lamps.length / 4,
     },
     attribution: [
       "Map data © OpenStreetMap contributors (ODbL)",
@@ -133,11 +143,14 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
   }
   const graphJson = JSON.stringify(graph);
   manifest.roadgraph = { url: "roadgraph.json", bytes: graphJson.length, sha256: sha(graphJson) };
+  const propsJson = JSON.stringify(props);
+  manifest.props = { url: "props.json", bytes: propsJson.length, sha256: sha(propsJson) };
   manifest.stats.triangles = totalTris;
   manifest.stats.tileBytes = totalBytes;
   if (opts.write !== false) {
     writeFileSync(join(outDir, "roadgraph.json"), graphJson);
+    writeFileSync(join(outDir, "props.json"), propsJson);
     writeFileSync(join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2));
   }
-  return { net, terrain, regions, graph, sink, footprints, manifest };
+  return { net, terrain, regions, graph, sink, footprints, props, manifest };
 }

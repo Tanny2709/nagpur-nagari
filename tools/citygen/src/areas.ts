@@ -4,7 +4,16 @@ import { bboxAround, type Bbox, type LatLon, localRect, makeProjection, type Pro
 interface AreasFile {
   origin: LatLon & { name: string };
   tileSizeM: number;
+  landmarks?: Landmark[];
   areas: Record<string, { label: string; halfSizeM?: number; bbox?: Bbox }>;
+}
+
+/** A hand-made model's spot, kept clear of generated buildings. Local metres. */
+export interface Landmark {
+  name: string;
+  x: number;
+  y: number;
+  radiusM: number;
 }
 
 export interface Area {
@@ -17,6 +26,7 @@ export interface Area {
   bbox: Bbox;
   /** Area to build, local metres, snapped outward to whole tiles. */
   rect: { minX: number; maxX: number; minY: number; maxY: number };
+  landmarks: Landmark[];
 }
 
 export function loadArea(id: string, file = new URL("../areas.json", import.meta.url)): Area {
@@ -38,5 +48,6 @@ export function loadArea(id: string, file = new URL("../areas.json", import.meta
     tileSizeM: t,
     bbox,
     rect: { minX: snap(r.minX, false), maxX: snap(r.maxX, true), minY: snap(r.minY, false), maxY: snap(r.maxY, true) },
+    landmarks: cfg.landmarks ?? [],
   };
 }

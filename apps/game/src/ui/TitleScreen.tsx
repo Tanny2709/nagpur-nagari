@@ -1,6 +1,7 @@
 import { prefetchPlay } from "../play/load";
 import { BUILDINGS_CREDIT, ELEVATION_CREDIT, GAME_NAME, GAME_TITLE, OSM_CREDIT } from "../config";
 import type { Quality } from "../save";
+import { QUALITY, QUALITY_ORDER } from "../quality";
 import { startGame, updateSettings, useGame } from "../store";
 
 export function TitleScreen() {
@@ -79,11 +80,14 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       <label>
         Graphics
         <select value={quality} onChange={(e) => void updateSettings({ quality: e.target.value as Quality })}>
-          <option value="high">High (laptop)</option>
-          <option value="low">Low (phone)</option>
+          {QUALITY_ORDER.map((q) => (
+            <option key={q} value={q}>
+              {QUALITY[q].label}
+            </option>
+          ))}
         </select>
       </label>
-      <p className="hint">Low, Medium, High and Ultra presets with auto-detect arrive in M8.</p>
+      <p className="hint">Ultra and automatic detection arrive in M8.</p>
       <p className="hint">
         Controls: WASD or arrows to move, Shift to run, Space to jump, E to get on or off the scooter, drag to look
         around.

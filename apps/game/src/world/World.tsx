@@ -8,6 +8,7 @@ import { type Group, type Mesh, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { useGame } from "../store";
+import { cityColliders } from "./ground";
 import { CITY_MATERIALS, SOLID } from "./materials";
 
 export interface CityManifest {
@@ -47,7 +48,9 @@ export function World({ area }: { area: string }) {
             const gltf = await loader.loadAsync(`/city/${area}/${t.url}`);
             if (cancelled) return gltf.scene;
             prepareTile(gltf.scene, (vertices, indices) => {
-              colliders.push(world.createCollider(rapier.ColliderDesc.trimesh(vertices, indices).setFriction(0)));
+              const c = world.createCollider(rapier.ColliderDesc.trimesh(vertices, indices).setFriction(0));
+              colliders.push(c);
+              cityColliders.add(c.handle);
             });
             useGame.setState((s) => ({ city: { ...s.city!, loaded: (s.city?.loaded ?? 0) + 1 } }));
             return gltf.scene;
@@ -63,7 +66,10 @@ export function World({ area }: { area: string }) {
 
     return () => {
       cancelled = true;
-      for (const c of colliders) world.removeCollider(c, false);
+      for (const c of colliders) {
+        cityColliders.delete(c.handle);
+        world.removeCollider(c, false);
+      }
     };
   }, [area, world, rapier]);
 

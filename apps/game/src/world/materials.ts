@@ -5,7 +5,9 @@
 // off on Low quality. Painted and photographed textures can replace it later (ASSET_LICENSES.md).
 
 import { DoubleSide, type Material, MeshStandardMaterial } from "three";
+import { QUALITY } from "../quality";
 import type { Quality } from "../save";
+import { FACADE_FRAGMENT, FACADE_FRAGMENT_DECL, FACADE_VERTEX, FACADE_VERTEX_DECL } from "./facade";
 
 const std = (color: string, extra: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}) =>
   new MeshStandardMaterial({ color, roughness: 0.95, metalness: 0, ...extra });
@@ -102,6 +104,23 @@ function withDetail(m: MeshStandardMaterial, surface: Surface): MeshStandardMate
   return m;
 }
 
+/** Buildings: storeys, windows and shopfronts from the walls' facade attribute (facade.ts). */
+function withFacade(m: MeshStandardMaterial): MeshStandardMaterial {
+  setDefines(m, { ...definesOf(m), CITY_DETAIL: "" });
+  m.customProgramCacheKey = () => `city-facade-${"CITY_DETAIL" in definesOf(m) ? 1 : 0}`;
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\nvarying vec3 vCityPos;\n${FACADE_VERTEX_DECL}`)
+      .replace("#include <project_vertex>", `#include <project_vertex>\nvCityPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n${FACADE_VERTEX}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\n${NOISE}\n${FACADE_FRAGMENT_DECL}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>\n${FACADE_FRAGMENT}`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= cityRough;");
+  };
+  detailed.push(m);
+  return m;
+}
+
 export const CITY_MATERIALS: Record<string, Material> = {
   terrain: withDetail(std("#a8916b"), "ground"),
   asphalt: withDetail(std("#3f3d3b", { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), "asphalt"),
@@ -115,12 +134,12 @@ export const CITY_MATERIALS: Record<string, Material> = {
   concrete: withDetail(std("#aaa69d", { side: DoubleSide }), "concrete"),
   park: withDetail(std("#6f8f48"), "grass"),
   water: std("#4d7c96", { roughness: 0.15 }),
-  building: std("#ffffff", { vertexColors: true, side: DoubleSide }),
+  building: withFacade(std("#ffffff", { vertexColors: true, side: DoubleSide })),
 };
 
-/** Surface detail costs a little per pixel: on for High, off for Low. */
+/** Surface detail costs a little per pixel: off on Low (quality.ts). */
 export function setSurfaceDetail(quality: Quality) {
-  const on = quality !== "low";
+  const on = QUALITY[quality].surfaceDetail;
   for (const m of detailed) {
     const defines = { ...definesOf(m) };
     if ("CITY_DETAIL" in defines === on) continue;

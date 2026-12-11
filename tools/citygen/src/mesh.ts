@@ -23,10 +23,13 @@ export class MeshBuilder {
   pos: number[] = [];
   idx: number[] = [];
   color?: number[];
+  /** Building walls (glTF _FACADE): bays along the wall / 256, storeys / 64, seed, kind / 4. */
+  facade?: number[];
 
-  vertex(x: number, y: number, z: number, rgb?: [number, number, number]) {
+  vertex(x: number, y: number, z: number, rgb?: [number, number, number], facade?: [number, number, number, number]) {
     this.pos.push(x, y, z);
     if (rgb) (this.color ??= []).push(...rgb);
+    if (facade) (this.facade ??= []).push(...facade);
     return this.pos.length / 3 - 1;
   }
 

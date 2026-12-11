@@ -43,12 +43,13 @@ export async function writeTileGlb(
           .setBuffer(buffer),
       )
       .setMaterial(doc.createMaterial(mat));
+    if (b.facade) prim.setAttribute("_FACADE", doc.createAccessor().setType("VEC4").setArray(new Float32Array(b.facade)).setBuffer(buffer));
     if (b.color) prim.setAttribute("COLOR_0", doc.createAccessor().setType("VEC3").setArray(new Float32Array(b.color)).setBuffer(buffer));
     root.addChild(doc.createNode(mat).setMesh(doc.createMesh(mat).addPrimitive(prim)));
     triangles += b.idx.length / 3;
   }
 
-  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: "medium" }));
+  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: "medium", quantizeGeneric: 16 }));
   const io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({
     "meshopt.encoder": MeshoptEncoder,
   });

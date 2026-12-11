@@ -1,0 +1,222 @@
+// Street dressing placed by rule: street lights along main roads and trees in parks, on open
+// ground and along footpaths. OSM maps neither trees nor street lamps around Zero Mile, so these
+// are generic dressing, not claims about where real ones stand. Written to props.json; the game
+// instances them and drops each onto the ground with a raycast.
+
+import type { Landmark } from "./areas.ts";
+import type { XY } from "./geo.ts";
+import type { Region } from "./geom/poly.ts";
+import type { Footprint } from "./buildings.ts";
+import { isRaised, type RoadNetwork } from "./roads/network.ts";
+
+const S = 100; // Region coordinates are centimetres
+
+const LAMP_SPACING_M = 30;
+const LAMP_STREETS = new Set(["trunk", "primary", "secondary", "tertiary"]);
+/** Lamps stay this far from junction centres (signals and turning traffic). */
+const LAMP_JUNCTION_CLEAR_M = 14;
+/** Medians at least this wide get a double-armed lamp instead of kerbside ones. */
+const LAMP_MEDIAN_MIN_M = 0.8;
+
+const STREET_TREE_STREETS = new Set(["secondary", "tertiary", "unclassified", "residential", "living_street"]);
+const STREET_TREE_SPACING_M = 14;
+
+/** Cell flags in the 1 m mask. */
+const PAVED = 1, BUILT = 2, WATER = 4, PARK = 8, RESERVED = 16, ROAD = 32;
+
+/** A 1 m raster of what covers the ground, for cheap clearance checks. */
+class Mask {
+  readonly w: number;
+  readonly h: number;
+  readonly cells: Uint8Array;
+  constructor(readonly rect: { minX: number; maxX: number; minY: number; maxY: number }) {
+    this.w = Math.ceil(rect.maxX - rect.minX);
+    this.h = Math.ceil(rect.maxY - rect.minY);
+    this.cells = new Uint8Array(this.w * this.h);
+  }
+
+  /** Fills rings (even-odd, so holes stay empty) by scanline at cell centres. */
+  fillRings(rings: XY[][], flag: number) {
+    for (let j = 0; j < this.h; j++) {
+      const y = this.rect.minY + j + 0.5;
+      const xs: number[] = [];
+      for (const r of rings)
+        for (let k = 0; k < r.length; k++) {
+          const a = r[k], b = r[(k + 1) % r.length];
+          if (a[1] <= y !== b[1] <= y) xs.push(a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
+        }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const i0 = Math.max(0, Math.ceil(xs[k] - this.rect.minX - 0.5));
+        const i1 = Math.min(this.w - 1, Math.floor(xs[k + 1] - this.rect.minX - 0.5));
+        for (let i = i0; i <= i1; i++) this.cells[j * this.w + i] |= flag;
+      }
+    }
+  }
+
+  fillRegion(r: Region, flag: number) {
+    this.fillRings(r.map((path) => path.map((p) => [p.x / S, p.y / S] as XY)), flag);
+  }
+
+  at(x: number, y: number): number {
+    const i = Math.floor(x - this.rect.minX), j = Math.floor(y - this.rect.minY);
+    if (i < 0 || j < 0 || i >= this.w || j >= this.h) return 0xff;
+    return this.cells[j * this.w + i];
+  }
+
+  /** True if no cell within `r` metres has any of `flags`. */
+  clear(x: number, y: number, r: number, flags: number): boolean {
+    const n = Math.ceil(r);
+    for (let dj = -n; dj <= n; dj++)
+      for (let di = -n; di <= n; di++) if (di * di + dj * dj <= r * r + 0.5 && this.at(x + di, y + dj) & flags) return false;
+    return true;
+  }
+}
+
+/** Deterministic 0..1 from two integers and a salt. */
+function rand(i: number, j: number, salt: number): number {
+  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(salt, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+export interface Props {
+  /** Flat [x, z, scale, variant] per tree, game coordinates (x east, z = -north). */
+  trees: number[];
+  /** Flat [x, z, heading, arms] per lamp: heading is the three.js rotation.y that turns the arm (+x) over the road; arms 1 or 2. */
+  lamps: number[];
+}
+
+/** Points every `step` metres along a polyline, with the direction there. */
+function along(pts: XY[], step: number, start: number): { p: XY; dir: XY }[] {
+  const out: { p: XY; dir: XY }[] = [];
+  let next = start;
+  let walked = 0;
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const a = pts[k], b = pts[k + 1];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1e-6) continue;
+    const dir: XY = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    while (next <= walked + len) {
+      const t = next - walked;
+      out.push({ p: [a[0] + dir[0] * t, a[1] + dir[1] * t], dir });
+      next += step;
+    }
+    walked += len;
+  }
+  return out;
+}
+
+export function placeProps(
+  net: RoadNetwork,
+  regions: { paved: Region; median: Region; carriageway: Region },
+  footprints: Footprint[],
+  cover: { park: Region; water: Region },
+  rect: { minX: number; maxX: number; minY: number; maxY: number },
+  landmarks: Landmark[],
+): Props {
+  const mask = new Mask(rect);
+  mask.fillRegion(regions.paved, PAVED);
+  mask.fillRegion(regions.median, PAVED);
+  mask.fillRegion(regions.carriageway, ROAD);
+  mask.fillRegion(cover.water, WATER);
+  mask.fillRegion(cover.park, PARK);
+  mask.fillRings(footprints.flatMap((f) => f.polys.map((p) => p.outer)), BUILT);
+  for (const l of landmarks) {
+    const ring: XY[] = Array.from({ length: 24 }, (_, k) => [l.x + (l.radiusM + 1) * Math.cos((k / 24) * 2 * Math.PI), l.y + (l.radiusM + 1) * Math.sin((k / 24) * 2 * Math.PI)]);
+    mask.fillRings([ring], RESERVED);
+  }
+  const inside = (p: XY) => p[0] >= rect.minX && p[0] < rect.maxX && p[1] >= rect.minY && p[1] < rect.maxY;
+  const junctions = [...net.nodes.values()].filter((n) => new Set(n.edges).size >= 3).map((n) => n.p);
+  const nearJunction = (p: XY) => junctions.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < LAMP_JUNCTION_CLEAR_M);
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+
+  // --- street lights ---
+  const lamps: number[] = [];
+  const lampAt: XY[] = [];
+  const addLamp = (p: XY, heading: number, arms: number) => {
+    if (!inside(p) || lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < LAMP_SPACING_M / 3)) return;
+    lampAt.push(p);
+    // Game coordinates: z = -north.
+    lamps.push(r2(p[0]), r2(-p[1]), r2(heading), arms);
+  };
+  const lampEdges = net.edges.filter((e) => e.p.drivable && LAMP_STREETS.has(e.p.highway) && !isRaised(e));
+  for (const e of lampEdges) {
+    const oneway = e.p.lanesBwd === 0;
+    for (const { p, dir } of along(e.pts, LAMP_SPACING_M, LAMP_SPACING_M / 2)) {
+      if (nearJunction(p)) continue;
+      const left: XY = [-dir[1], dir[0]];
+      // rotation.y turns +x to (cos, 0, -sin): towards local (east, north) = (cos, sin).
+      const angle = (v: XY) => Math.atan2(v[1], v[0]);
+      if (e.p.median >= LAMP_MEDIAN_MIN_M) {
+        addLamp(p, angle(left), 2);
+        continue;
+      }
+      // Kerbside, on the footpath half a metre from the kerb, arm reaching over the road. One-way
+      // carriageways (one half of a divided road) light from their left (kerb) side.
+      const sides = oneway ? [1] : e.p.highway === "tertiary" ? [1] : [1, -1];
+      for (const side of sides) {
+        const off = e.p.width / 2 + 0.5;
+        const q: XY = [p[0] + left[0] * off * side, p[1] + left[1] * off * side];
+        // Another road can start just past this one's kerb (slip roads, parallel service roads).
+        if (mask.at(q[0], q[1]) & (BUILT | WATER | RESERVED) || !mask.clear(q[0], q[1], 0.5, ROAD)) continue;
+        addLamp(q, angle([-left[0] * side, -left[1] * side]), 1);
+      }
+    }
+  }
+
+  // --- trees ---
+  const trees: number[] = [];
+  const treeAt: XY[] = [];
+  const grid = new Map<string, XY[]>();
+  const key = (p: XY) => `${Math.floor(p[0] / 8)},${Math.floor(p[1] / 8)}`;
+  const tooClose = (p: XY, d: number) => {
+    const [i, j] = [Math.floor(p[0] / 8), Math.floor(p[1] / 8)];
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (const q of grid.get(`${i + di},${j + dj}`) ?? []) if (Math.hypot(q[0] - p[0], q[1] - p[1]) < d) return true;
+    return lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3);
+  };
+  const addTree = (p: XY, seed: number) => {
+    treeAt.push(p);
+    const k = key(p);
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k)!.push(p);
+    trees.push(r2(p[0]), r2(-p[1]), r2(0.75 + 0.6 * rand(seed, 1, 9)), Math.floor(rand(seed, 2, 9) * 4));
+  };
+
+  // Street trees, just beyond the footpath.
+  let seed = 0;
+  for (const e of net.edges) {
+    if (!e.p.drivable || !STREET_TREE_STREETS.has(e.p.highway) || isRaised(e)) continue;
+    for (const { p, dir } of along(e.pts, STREET_TREE_SPACING_M, 5)) {
+      const left: XY = [-dir[1], dir[0]];
+      for (const side of [1, -1]) {
+        seed++;
+        if (rand(seed, 0, 3) > 0.45) continue;
+        const off = e.p.width / 2 + (side > 0 ? e.p.footLeft : e.p.footRight) + 1.3;
+        const q: XY = [p[0] + left[0] * off * side, p[1] + left[1] * off * side];
+        if (!inside(q) || !mask.clear(q[0], q[1], 1, PAVED | WATER | RESERVED) || !mask.clear(q[0], q[1], 2, BUILT) || tooClose(q, 6)) continue;
+        addTree(q, seed);
+      }
+    }
+  }
+
+  // Parks densely, other open ground sparsely, on a jittered grid.
+  for (const [cell, keep, flags] of [
+    [7, 0.75, PARK],
+    [15, 0.3, 0],
+  ] as const) {
+    for (let x = rect.minX; x < rect.maxX; x += cell)
+      for (let y = rect.minY; y < rect.maxY; y += cell) {
+        const [i, j] = [Math.round(x / cell), Math.round(y / cell)];
+        if (rand(i, j, cell) > keep) continue;
+        const p: XY = [x + rand(i, j, cell + 1) * cell, y + rand(i, j, cell + 2) * cell];
+        if (!inside(p)) continue;
+        const here = mask.at(p[0], p[1]);
+        if (flags === PARK ? !(here & PARK) : here & PARK) continue;
+        if (!mask.clear(p[0], p[1], 1.5, PAVED | WATER | RESERVED) || !mask.clear(p[0], p[1], 2.5, BUILT) || tooClose(p, 5)) continue;
+        addTree(p, i * 7919 + j * 104729 + cell);
+      }
+  }
+  return { trees, lamps };
+}
+

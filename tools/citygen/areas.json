@@ -6,6 +6,21 @@
     "source": "OSM node tagged Zero Mile Stone, read 11 Dec 2026. Game coordinates are metres from here: +x east, -z north, y up (0 = ground at this point)."
   },
   "tileSizeM": 250,
+  "landmarks": [
+    {
+      "name": "Zero Mile Stone (our model, apps/game/src/game/Game.tsx)",
+      "x": 0,
+      "y": 0,
+      "radiusM": 9
+    },
+    {
+      "name": "Chai tapri (our model, apps/game/src/game/Game.tsx)",
+      "x": -0.7,
+      "y": -28.8,
+      "radiusM": 4
+    }
+  ],
+  "landmarksNote": "Hand-made landmarks keep their ground: building footprints are cut back from these circles. x east, y north, metres from the origin. Keep in step with the positions in apps/game/src/game/Game.tsx.",
   "areas": {
     "m1": {
       "label": "M1: 1 x 1 km around Zero Mile",
@@ -13,7 +28,12 @@
     },
     "phase1": {
       "label": "Phase 1: Sitabuldi, Dharampeth, Futala, Civil Lines, Deekshabhoomi (plan D9)",
-      "bbox": { "south": 21.125, "west": 79.03, "north": 21.17, "east": 79.095 }
+      "bbox": {
+        "south": 21.125,
+        "west": 79.03,
+        "north": 21.17,
+        "east": 79.095
+      }
     }
   }
 }

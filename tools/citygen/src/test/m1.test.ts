@@ -112,12 +112,41 @@ suite("M1 build on real data", () => {
     const all = union(...footprints.flatMap((f) => f.polys.map((p) => difference(regionFromRings([p.outer]), regionFromRings(p.holes)))));
     expect(area(intersect(all, regions.carriageway))).toBeLessThan(5);
     expect(area(intersect(all, regions.footpath))).toBeLessThan(5);
+    // Hand-made landmarks (Zero Mile, the chai tapri) keep their ground.
+    for (const l of areaDef.landmarks) for (const f of footprints) for (const p of f.polys) for (const [x, y] of p.outer) expect(Math.hypot(x - l.x, y - l.y)).toBeGreaterThan(l.radiusM - 0.05);
     for (const f of footprints) {
       expect(f.height).toBeGreaterThanOrEqual(3);
       expect(f.height).toBeLessThanOrEqual(100);
     }
     expect(manifest.attribution.some((a) => a.includes("Overture"))).toBe(true);
     expect(manifest.attribution.some((a) => a.includes("Google Open Buildings 2.5D"))).toBe(true);
+  });
+
+  it("gives every building wall a facade, and places of worship no shopfronts", async () => {
+    const { sink, footprints, manifest } = await get();
+    for (const t of sink.tiles.values()) {
+      const b = t.parts.get("building");
+      if (b) expect(b.facade?.length).toBe((b.pos.length / 3) * 4);
+    }
+    expect(manifest.stats.shopWalls).toBeGreaterThan(20);
+    for (const f of footprints) if (f.worship) expect(f.commercial).toBe(false);
+  });
+
+  it("places street lights and trees off the carriageway and out of buildings", async () => {
+    const { props, regions, footprints } = await get();
+    expect(props.lamps.length / 4).toBeGreaterThan(50);
+    expect(props.trees.length / 4).toBeGreaterThan(500);
+    const built = union(...footprints.flatMap((f) => f.polys.map((p) => regionFromRings([p.outer]))));
+    const square = (x: number, y: number, r: number) => regionFromRings([[[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]]]);
+    for (let k = 0; k < props.lamps.length; k += 4) {
+      const [x, y] = [props.lamps[k], -props.lamps[k + 1]];
+      expect(area(intersect(square(x, y, 0.1), regions.carriageway))).toBe(0);
+    }
+    for (let k = 0; k < props.trees.length; k += 4) {
+      const [x, y] = [props.trees[k], -props.trees[k + 1]];
+      expect(area(intersect(square(x, y, 0.5), regions.paved))).toBe(0);
+      expect(area(intersect(square(x, y, 0.5), built))).toBe(0);
+    }
   });
 
   it("signals the junctions OSM tags with traffic lights", async () => {

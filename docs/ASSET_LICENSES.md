@@ -15,4 +15,6 @@ Every third-party asset in the game gets a row here **before** it's merged. We o
 
 | Asset | Source URL | Author | Licence | Used in |
 |---|---|---|---|---|
-| _none yet: all v1 models are primitives made in code_ | | | | |
+| _no third-party assets yet_ | | | | |
+
+Made by us in code, so nothing to license: the avatar, scooter, Zero Mile and chai tapri models (primitives), road and ground surface detail and building facades (shaders, `apps/game/src/world/materials.ts` and `facade.ts`), and trees and street lights (primitives, `apps/game/src/world/Props.tsx`).

@@ -7,10 +7,16 @@ import { useGame } from "../store";
 
 type RapierCtx = ReturnType<typeof useRapier>;
 
-/** Height of the first solid surface below (x, z), or undefined if there is none. */
+/** Handles of the city tiles' colliders (World.tsx), the only things ground can be. */
+export const cityColliders = new Set<number>();
+
+/**
+ * Height of the first city surface below (x, z), or undefined before the city's colliders exist.
+ * Props, the player and vehicles are ignored: a landmark must not land on its own collider.
+ */
 export function groundAt({ world, rapier }: RapierCtx, x: number, z: number): number | undefined {
   const top = 300;
-  const hit = world.castRay(new rapier.Ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }), 2 * top, true);
+  const hit = world.castRay(new rapier.Ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }), 2 * top, true, undefined, undefined, undefined, undefined, (c) => cityColliders.has(c.handle));
   return hit ? top - hit.timeOfImpact : undefined;
 }
 
@@ -20,9 +26,16 @@ export function OnGround({ x, z, rotationY = 0, children }: { x: number; z: numb
   const ready = useGame((s) => s.city?.status === "ready");
   const [y, setY] = useState<number>();
   useEffect(() => {
-    // Colliders are added outside a physics step; one frame later the query pipeline has them.
+    // Colliders are added outside a physics step, so the query pipeline may only see them a frame
+    // or two later: try each frame until the ray hits.
     if (!ready) return;
-    const id = requestAnimationFrame(() => setY(groundAt(ctx, x, z) ?? 0));
+    let id = 0;
+    const probe = () => {
+      const g = groundAt(ctx, x, z);
+      if (g === undefined) id = requestAnimationFrame(probe);
+      else setY(g);
+    };
+    id = requestAnimationFrame(probe);
     return () => cancelAnimationFrame(id);
   }, [ready, ctx, x, z]);
   if (y === undefined) return null;
