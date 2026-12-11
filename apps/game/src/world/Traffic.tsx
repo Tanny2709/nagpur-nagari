@@ -1,20 +1,22 @@
-// Draws TrafficSim vehicles as one instanced mesh: 100 cars cost a single draw call.
+// Street traffic (trafficSim.ts) drawn as one instanced mesh per vehicle kind: six draw calls
+// however many vehicles there are. The sim gets the camera (so vehicles come back out of view)
+// and the player (so they brake for them).
 
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { BoxGeometry, Color, type InstancedMesh, MeshStandardMaterial, Object3D } from "three";
+import { useEffect, useMemo, useState } from "react";
+import { Color, InstancedMesh, Object3D, Vector3 } from "three";
 import { mulberry32 } from "../game/math";
-import { type RoadGraph, TrafficSim } from "./trafficSim";
-
-const BODY_COLOURS = ["#f4f1ea", "#c9ccd1", "#2b2d33", "#b0322c", "#e8c33a", "#2f5c9e", "#3a7d4a"];
+import { playerPose } from "../game/LocalPlayer";
+import { KIND_ORDER, type Observer, type RoadGraph, TrafficSim, type VehicleKind } from "./trafficSim";
+import { PAINTS, vehicleGeometry, vehicleMaterial } from "./vehicleModels";
 
 export function Traffic({ area, count }: { area: string; count: number }) {
   const [sim, setSim] = useState<TrafficSim>();
-  const mesh = useRef<InstancedMesh>(null);
-  const geometry = useMemo(() => new BoxGeometry(1.8, 1.5, 4.2).translate(0, 0.75, 0), []);
-  const material = useMemo(() => new MeshStandardMaterial({ roughness: 0.6 }), []);
+  const material = useMemo(() => vehicleMaterial(), []);
   const dummy = useMemo(() => new Object3D(), []);
   const pose = useMemo(() => ({ x: 0, y: 0, z: 0, heading: 0 }), []);
+  const obs = useMemo<Observer>(() => ({ x: 0, z: 0, fx: 0, fz: -1, obstacle: { radius: 0.6 } }), []);
+  const forward = useMemo(() => new Vector3(), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -27,31 +29,71 @@ export function Traffic({ area, count }: { area: string; count: number }) {
     };
   }, [area, count]);
 
-  useEffect(() => {
-    if (!sim || !mesh.current) return;
+  // One mesh per kind, with a slot for each vehicle of that kind (kinds never change on respawn).
+  const fleet = useMemo(() => {
+    if (!sim) return undefined;
+    const slot: { mesh: number; index: number }[] = [];
+    const counts = new Map<VehicleKind, number>();
+    for (const v of sim.vehicles) {
+      const k = KIND_ORDER.indexOf(v.kind);
+      slot.push({ mesh: k, index: counts.get(v.kind) ?? 0 });
+      counts.set(v.kind, (counts.get(v.kind) ?? 0) + 1);
+    }
     const rand = mulberry32(7);
     const c = new Color();
-    for (let i = 0; i < count; i++) mesh.current.setColorAt(i, c.set(BODY_COLOURS[Math.floor(rand() * BODY_COLOURS.length)]));
-    mesh.current.instanceColor!.needsUpdate = true;
-  }, [sim, count]);
+    const meshes = KIND_ORDER.map((kind) => {
+      const n = counts.get(kind) ?? 0;
+      const mesh = new InstancedMesh(vehicleGeometry(kind), material, Math.max(n, 1));
+      mesh.count = n;
+      for (let i = 0; i < n; i++) mesh.setColorAt(i, c.set(PAINTS[kind][Math.floor(rand() * PAINTS[kind].length)]));
+      // Vehicles spread over the whole area, so per-instance bounds would be needed to cull.
+      mesh.frustumCulled = false;
+      mesh.name = `traffic-${kind}`;
+      return mesh;
+    });
+    return { slot, meshes };
+  }, [sim, material]);
 
-  useEffect(() => () => (geometry.dispose(), material.dispose()), [geometry, material]);
+  useEffect(
+    () => () => {
+      for (const m of fleet?.meshes ?? []) (m.geometry.dispose(), m.dispose());
+    },
+    [fleet],
+  );
+  useEffect(() => () => material.dispose(), [material]);
 
-  useFrame((_, dt) => {
-    const m = mesh.current;
-    if (!sim || !m) return;
-    sim.step(Math.min(dt, 0.1));
-    for (let i = 0; i < count; i++) {
+  useFrame(({ camera }, dt) => {
+    if (!sim || !fleet) return;
+    camera.getWorldDirection(forward);
+    const flat = Math.hypot(forward.x, forward.z) || 1;
+    obs.x = camera.position.x;
+    obs.z = camera.position.z;
+    obs.fx = forward.x / flat;
+    obs.fz = forward.z / flat;
+    if (playerPose.ready) {
+      // Brake for the player, not the camera behind them.
+      obs.x = playerPose.x;
+      obs.z = playerPose.z;
+    }
+    obs.obstacle = playerPose.ready ? obs.obstacle ?? { radius: 0.6 } : undefined;
+    sim.step(Math.min(dt, 0.1), obs);
+    for (let i = 0; i < sim.vehicles.length; i++) {
       sim.pose(i, pose);
       dummy.position.set(pose.x, pose.y, pose.z);
       dummy.rotation.set(0, pose.heading, 0);
       dummy.updateMatrix();
-      m.setMatrixAt(i, dummy.matrix);
+      const { mesh, index } = fleet.slot[i];
+      fleet.meshes[mesh].setMatrixAt(index, dummy.matrix);
     }
-    m.instanceMatrix.needsUpdate = true;
+    for (const m of fleet.meshes) m.instanceMatrix.needsUpdate = true;
   });
 
-  if (!sim) return null;
-  // Vehicles spread over the whole area, so per-instance culling would need bounds; skip it.
-  return <instancedMesh ref={mesh} args={[geometry, material, count]} frustumCulled={false} />;
+  if (!fleet) return null;
+  return (
+    <>
+      {fleet.meshes.map((m) => (
+        <primitive key={m.uuid} object={m} />
+      ))}
+    </>
+  );
 }

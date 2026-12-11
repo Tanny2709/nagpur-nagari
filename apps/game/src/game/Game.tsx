@@ -43,7 +43,7 @@ export function Game() {
             <Props area={CITY_AREA} quality={quality} />
             <LocalPlayer />
           </Physics>
-          {cityReady && TRAFFIC_COUNT > 0 && <Traffic area={CITY_AREA} count={TRAFFIC_COUNT} />}
+          {cityReady && (TRAFFIC_COUNT ?? QUALITY[quality].traffic) > 0 && <Traffic area={CITY_AREA} count={TRAFFIC_COUNT ?? QUALITY[quality].traffic} />}
         </Suspense>
         <FpsMeter />
       </Canvas>

@@ -14,12 +14,14 @@ export interface QualityPreset {
   surfaceDetail: boolean;
   /** Share of generated trees drawn: 1 = all, 2 = every other one. */
   treeStride: number;
+  /** Vehicles in the street traffic. */
+  traffic: number;
 }
 
 export const QUALITY: Record<Quality, QualityPreset> = {
-  low: { label: "Low (older phones)", dpr: 1, antialias: false, fogFar: 450, surfaceDetail: false, treeStride: 2 },
-  medium: { label: "Medium (phones)", dpr: [1, 1.25], antialias: false, fogFar: 600, surfaceDetail: true, treeStride: 1 },
-  high: { label: "High (laptops)", dpr: [1, 1.75], antialias: true, fogFar: 750, surfaceDetail: true, treeStride: 1 },
+  low: { label: "Low (older phones)", dpr: 1, antialias: false, fogFar: 450, surfaceDetail: false, treeStride: 2, traffic: 70 },
+  medium: { label: "Medium (phones)", dpr: [1, 1.25], antialias: false, fogFar: 600, surfaceDetail: true, treeStride: 1, traffic: 120 },
+  high: { label: "High (laptops)", dpr: [1, 1.75], antialias: true, fogFar: 750, surfaceDetail: true, treeStride: 1, traffic: 180 },
 };
 
 export const QUALITY_ORDER: Quality[] = ["low", "medium", "high"];

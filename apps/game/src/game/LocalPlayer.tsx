@@ -20,6 +20,9 @@ const SCOOTER_BRAKE = 14;
 const SCOOTER_REVERSE = 3;
 const SCOOTER_TURN = 1.9; // rad/s at speed
 
+/** Where the player is this frame, for the traffic to brake for (world/Traffic.tsx). */
+export const playerPose = { x: 0, z: 0, ready: false };
+
 const lookTarget = new Vector3();
 const camGoal = new Vector3();
 
@@ -52,6 +55,9 @@ export function LocalPlayer() {
     const pos = rb.translation();
     const vel = rb.linvel();
     const move = readMove();
+    playerPose.x = pos.x;
+    playerPose.z = pos.z;
+    playerPose.ready = true;
 
     // Fell through the world: put the player back at spawn.
     if (pos.y < -150) {

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { BUDGETS, TRAFFIC_COUNT } from "../debug";
+import { QUALITY } from "../quality";
 import { useGame } from "../store";
 
 /** F3 / ?debug: renderer numbers against the Medium budgets. */
@@ -7,6 +8,7 @@ export function DebugPanel() {
   const debug = useGame((s) => s.debug);
   const stats = useGame((s) => s.stats);
   const fps = useGame((s) => s.fps);
+  const quality = useGame((s) => s.settings.quality);
   const city = useGame((s) => s.city);
 
   useEffect(() => {
@@ -38,7 +40,7 @@ export function DebugPanel() {
           {row("geometries", "dbg-geometries", stats?.geometries, BUDGETS.geometries)}
           {row("textures", "dbg-textures", stats?.textures, BUDGETS.textures)}
           {row("tiles", "dbg-tiles", city?.loaded)}
-          {row("vehicles", "dbg-vehicles", TRAFFIC_COUNT)}
+          {row("vehicles", "dbg-vehicles", TRAFFIC_COUNT ?? QUALITY[quality].traffic)}
         </tbody>
       </table>
     </div>
