@@ -1,0 +1,22 @@
+{
+  "name": "nagpur-nagari",
+  "private": true,
+  "description": "Nagpur Nagari (codename GTA-Nagpur): browser-based 3D social hangout set in Nagpur",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c yellow,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
+    "osm:sitabuldi": "node tools/osm/fetch-tile.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

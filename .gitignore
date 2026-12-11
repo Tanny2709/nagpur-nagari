@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.log
+.env
+.env.local
+.DS_Store
+
+# Spring Boot
+services/platform/target/
+*.iml
+.idea/
+
+# Generated map tiles (regenerate with `npm run osm:sitabuldi`)
+client/public/tiles/*.json

@@ -1,0 +1,54 @@
+spring:
+  application:
+    name: nagari-platform
+  profiles:
+    default: dev
+  jpa:
+    open-in-view: false
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+nagari:
+  jwt:
+    # Shared with the Colyseus game server (server/src/auth.ts). Min 32 bytes.
+    secret: ${NAGARI_JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+    ttl: PT24H
+  cors:
+    allowed-origins: http://localhost:5173
+  names:
+    # Reserved nicknames. TODO: Hindi / Marathi / English profanity list.
+    blocked: admin,moderator,mod,nagari,official,support
+
+---
+# Zero-setup local run: in-memory H2.
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:h2:mem:nagari;MODE=MySQL;DB_CLOSE_DELAY=-1
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+
+---
+# MySQL from docker-compose.yml (host port 3307, so it does not clash with other local MySQL).
+spring:
+  config:
+    activate:
+      on-profile: mysql
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3307}/nagari
+    username: ${MYSQL_USER:nagari}
+    password: ${MYSQL_PASSWORD:nagari}
+  jpa:
+    hibernate:
+      # TODO: switch to Flyway migrations before beta.
+      ddl-auto: update
