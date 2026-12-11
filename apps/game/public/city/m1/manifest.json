@@ -20,9 +20,9 @@
       "i": -1,
       "j": -1,
       "url": "tiles/-1_-1.glb",
-      "bytes": 57036,
-      "sha256": "f6f68306736eb9dac12845cb2061b8978e9f7be20d24cc14a9135dc002def20c",
-      "triangles": 9415,
+      "bytes": 60380,
+      "sha256": "cf964af98aa0455e9de9a92c3196474482cf7ef1331ac8f6801ed85931bf7e80",
+      "triangles": 9610,
       "materials": [
         "asphalt",
         "building",
@@ -30,6 +30,7 @@
         "kerb",
         "marking",
         "marking_faded",
+        "median",
         "terrain"
       ]
     },
@@ -52,9 +53,9 @@
       "i": -1,
       "j": 0,
       "url": "tiles/-1_0.glb",
-      "bytes": 73052,
-      "sha256": "fcb0228f4b3f6ac57f08db67c52085df977717bc848bd4938e14d7a74451e7f5",
-      "triangles": 10824,
+      "bytes": 75744,
+      "sha256": "e6a5041da1bb0451e412112c1b386cba955c75352dc5268982e89134bfa8ccd1",
+      "triangles": 10953,
       "materials": [
         "asphalt",
         "building",
@@ -62,6 +63,7 @@
         "kerb",
         "marking",
         "marking_faded",
+        "median",
         "terrain"
       ]
     },
@@ -70,15 +72,16 @@
       "i": -1,
       "j": 1,
       "url": "tiles/-1_1.glb",
-      "bytes": 68176,
-      "sha256": "5cb3ed8baa112ac8be6cf24c7574db8e39207e0d82780948d322a9fd794a8b96",
-      "triangles": 11148,
+      "bytes": 76372,
+      "sha256": "7a94cf8879a7960f7a90e80e02e03471b442c53b894bfd7d7366521fd858533e",
+      "triangles": 11810,
       "materials": [
         "asphalt",
         "building",
         "footpath",
         "kerb",
         "marking",
+        "median",
         "terrain"
       ]
     },
@@ -87,15 +90,16 @@
       "i": -2,
       "j": -1,
       "url": "tiles/-2_-1.glb",
-      "bytes": 65420,
-      "sha256": "5792e4dfe91dee82e74ca2e2676d67f99a8f7ae60fa584fc2c9cdf748a483378",
-      "triangles": 10235,
+      "bytes": 69832,
+      "sha256": "168c43bf371596599c459fb0f4688c0e666469ba2bf319807b4bbd3b02a341d9",
+      "triangles": 10548,
       "materials": [
         "asphalt",
         "building",
         "footpath",
         "kerb",
         "marking",
+        "median",
         "park",
         "terrain"
       ]
@@ -120,15 +124,16 @@
       "i": -2,
       "j": 0,
       "url": "tiles/-2_0.glb",
-      "bytes": 55764,
-      "sha256": "1e044bd5475874206abb44f08364b7dd31ef5d8e164f6a94ea335554aa97d68a",
-      "triangles": 9676,
+      "bytes": 57180,
+      "sha256": "2c82245a9906e8c0838f951a4d1addf8e15cb52e1a18e599d1d88b31fb72ed79",
+      "triangles": 9698,
       "materials": [
         "asphalt",
         "building",
         "footpath",
         "kerb",
         "marking_faded",
+        "median",
         "terrain"
       ]
     },
@@ -137,15 +142,16 @@
       "i": -2,
       "j": 1,
       "url": "tiles/-2_1.glb",
-      "bytes": 61248,
-      "sha256": "6ff669c06ea37c755f4dbc26b3581faa2ae7c70bef29e6b2b21114cf389eba99",
-      "triangles": 10163,
+      "bytes": 66000,
+      "sha256": "d7ca31ae28cd73079164f2437d0b171b03d41505405d6573119b54bcb394e20d",
+      "triangles": 10516,
       "materials": [
         "asphalt",
         "building",
         "footpath",
         "kerb",
         "marking_faded",
+        "median",
         "terrain"
       ]
     },
@@ -154,15 +160,16 @@
       "i": 0,
       "j": -1,
       "url": "tiles/0_-1.glb",
-      "bytes": 46992,
-      "sha256": "5bc3963544fbdeb40eff8f7255148ba0520526f428d72d9353a17799e9887a8a",
-      "triangles": 8616,
+      "bytes": 51332,
+      "sha256": "2aa1cd82936b3e1464ae83398bd9e91518d4c4067e6aaaf987e5374887786340",
+      "triangles": 8929,
       "materials": [
         "asphalt",
         "building",
         "footpath",
         "kerb",
         "marking",
+        "median",
         "terrain"
       ]
     },
@@ -171,9 +178,9 @@
       "i": 0,
       "j": -2,
       "url": "tiles/0_-2.glb",
-      "bytes": 129172,
-      "sha256": "04edf4e8c144f4f00c87e3ef2b1044915f0c2bcabbff982e15ebdc9fbc94a792",
-      "triangles": 14536,
+      "bytes": 133792,
+      "sha256": "a2a8d5433aebc9e2eef272acbbb6c53cf617c9e1d89542823a33ad3f6e372fb2",
+      "triangles": 14857,
       "materials": [
         "asphalt",
         "building",
@@ -182,6 +189,7 @@
         "footpath",
         "kerb",
         "marking",
+        "median",
         "terrain"
       ]
     },
@@ -190,14 +198,15 @@
       "i": 0,
       "j": 0,
       "url": "tiles/0_0.glb",
-      "bytes": 48340,
-      "sha256": "8fb0a2f9e688e1333b332cc2f34f1e2d445b974e664697308661b6a6dc09a964",
-      "triangles": 8930,
+      "bytes": 51944,
+      "sha256": "3c3c2b6d47d7d04adbcbf367f91eb0ba717348130d6bc245e4cf483ffb5305df",
+      "triangles": 9198,
       "materials": [
         "asphalt",
         "footpath",
         "kerb",
         "marking",
+        "median",
         "park",
         "terrain"
       ]
@@ -207,9 +216,9 @@
       "i": 0,
       "j": 1,
       "url": "tiles/0_1.glb",
-      "bytes": 74988,
-      "sha256": "94feb636ed44fafea11669744a279f2de6f53ec1e76cc61368dbe9b50f83d84f",
-      "triangles": 10881,
+      "bytes": 84352,
+      "sha256": "b4b7e9fc4711d89dbf8fc9fe7df6325278716382b2a9f94efe88c62c4d84d847",
+      "triangles": 11689,
       "materials": [
         "asphalt",
         "building",
@@ -218,6 +227,7 @@
         "footpath",
         "kerb",
         "marking",
+        "median",
         "park",
         "terrain"
       ]
@@ -240,15 +250,16 @@
       "i": 1,
       "j": -2,
       "url": "tiles/1_-2.glb",
-      "bytes": 76728,
-      "sha256": "062bcefd222b0b92b85a8ed01fa66aa16163cbb21a15f6dae623fc1977bddfde",
-      "triangles": 10687,
+      "bytes": 80692,
+      "sha256": "6f7ef46e43f359a9828dfaee2fd604f7cb726960232969f87779f52f2e47b63c",
+      "triangles": 10949,
       "materials": [
         "asphalt",
         "building",
         "footpath",
         "kerb",
         "marking",
+        "median",
         "terrain"
       ]
     },
@@ -272,9 +283,9 @@
       "i": 1,
       "j": 1,
       "url": "tiles/1_1.glb",
-      "bytes": 92700,
-      "sha256": "92d9b2a2b71c0142701fa308f048bef5f2f4675d29dc03efeb60dabfe134dcc6",
-      "triangles": 11737,
+      "bytes": 98192,
+      "sha256": "1920779ea7c38d38141f5088d51e6289c7431c64f155dcc5511e8ee13eaaa359",
+      "triangles": 12135,
       "materials": [
         "asphalt",
         "building",
@@ -283,6 +294,7 @@
         "footpath",
         "kerb",
         "marking",
+        "median",
         "park",
         "terrain"
       ]
@@ -310,8 +322,8 @@
     "connections": 1686,
     "signals": 17,
     "buildings": 245,
-    "triangles": 159685,
-    "tileBytes": 1003508
+    "triangles": 163729,
+    "tileBytes": 1059704
   },
   "attribution": [
     "Map data © OpenStreetMap contributors (ODbL)",

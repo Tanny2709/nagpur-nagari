@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import { loadArea } from "../areas.ts";
 import { build, type BuildResult } from "../build.ts";
 import { latestRawDate, readRaw } from "../fetch.ts";
-import { area, clipToRect, toPolygons, triangulate, triangulationArea } from "../geom/poly.ts";
+import { area, clipToRect, toPolygons, triangulate, triangulationArea, union } from "../geom/poly.ts";
+import { groundRegions } from "../roads/surfaces.ts";
 import { rasterize } from "../terrain.ts";
 import { vincenty } from "./helpers.ts";
 
@@ -71,6 +72,17 @@ suite("M1 build on real data", () => {
       if (a < 1) continue;
       expect(Math.abs(triangulationArea(triangulate(toPolygons(clipped))) - a) / a).toBeLessThan(0.002);
     }
+  });
+
+  it("keeps regions intact when they are combined (clipper2-js moved shared points in place)", async () => {
+    const { net } = await get();
+    const r = groundRegions(net);
+    const before = [r.carriageway, r.footpath, r.median].map(area);
+    union(r.carriageway, r.footpath, r.median, r.paved);
+    expect([r.carriageway, r.footpath, r.median].map(area)).toEqual(before);
+    // Medians of divided roads: a strip between carriageways, far smaller than the roads.
+    expect(before[2]).toBeGreaterThan(1000);
+    expect(before[2]).toBeLessThan(before[0] / 4);
   });
 
   it("gives every arriving lane somewhere to go, and only U-turns at dead ends", async () => {

@@ -40,6 +40,22 @@ const paths = (list: Path64[]) => {
 
 export const emptyRegion = () => new Paths64();
 
+/**
+ * Every Clipper call gets copies of its inputs. clipper2-js 1.2.4 shares point objects between
+ * a result and its inputs and later moves them in place, so one union could silently change
+ * regions used elsewhere (the carriageway grew from 247,000 to 634,000 m² after an unrelated
+ * union). Copying costs milliseconds.
+ */
+function copy(r: Region): Paths64 {
+  const out = new Paths64();
+  for (const p of r) {
+    const q = new Path64();
+    for (const pt of p) q.push({ x: pt.x, y: pt.y });
+    out.push(q);
+  }
+  return out;
+}
+
 /** Region from closed rings (e.g. OSM polygons). */
 export function regionFromRings(rings: readonly Ring[]): Region {
   return Clipper.Union(paths(rings.filter((r) => r.length >= 3).map(toPath)), undefined, FillRule.NonZero);
@@ -58,35 +74,30 @@ export function bufferLines(lines: readonly (readonly XY[])[], halfWidth: number
 
 export function union(...regions: Region[]): Region {
   const all = new Paths64();
-  for (const r of regions) for (const p of r) all.push(p);
+  for (const r of regions) for (const p of copy(r)) all.push(p);
   return Clipper.Union(all, undefined, FillRule.NonZero);
 }
 
 export function difference(a: Region, b: Region): Region {
-  if (!b.length) return a;
-  return Clipper.Difference(a, b, FillRule.NonZero);
+  if (!b.length) return copy(a);
+  return Clipper.Difference(copy(a), copy(b), FillRule.NonZero);
 }
 
 export function intersect(a: Region, b: Region): Region {
-  return Clipper.Intersect(a, b, FillRule.NonZero);
+  return Clipper.Intersect(copy(a), copy(b), FillRule.NonZero);
 }
 
 /** Grows (positive) or shrinks (negative) a region with rounded corners. */
 export function offset(r: Region, delta: number): Region {
-  if (!r.length) return r;
-  return Clipper.InflatePaths(r, delta * S, JoinType.Round, EndType.Polygon);
-}
-
-/** Morphological closing: rounds concave corners (kerb radius) and fills gaps narrower than 2r. */
-export function closeCorners(r: Region, radius: number): Region {
-  return offset(offset(r, radius), -radius);
+  if (!r.length) return copy(r);
+  return Clipper.InflatePaths(copy(r), delta * S, JoinType.Round, EndType.Polygon);
 }
 
 export function clipToRect(r: Region, minX: number, minY: number, maxX: number, maxY: number): Region {
-  if (!r.length) return r;
+  if (!r.length) return copy(r);
   // Not Clipper.RectClipPaths: clipper2-js 1.2.4 crashes inside it (getIntersection) on our data.
   const rect = regionFromRings([[[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]]]);
-  return Clipper.Intersect(r, rect, FillRule.NonZero);
+  return Clipper.Intersect(copy(r), rect, FillRule.NonZero);
 }
 
 /** Area in square metres. */
@@ -101,7 +112,7 @@ export function area(r: Region): number {
  */
 export function toPolygons(r: Region): Polygon[] {
   if (!r.length) return [];
-  const clean = Clipper.Union(r, undefined, FillRule.NonZero);
+  const clean = Clipper.Union(copy(r), undefined, FillRule.NonZero);
   const outers: { ring: Ring; area: number; holes: Ring[] }[] = [];
   const holes: Ring[] = [];
   for (const p of clean) {

@@ -1,6 +1,7 @@
 // Road surfaces: ground carriageways (merged, so junctions never overlap), footpaths with
 // kerbs, raised medians, and flyover decks with parapets and pillars.
 
+import { dualCarriagewayGaps } from "./dualMedians.ts";
 import type { XY } from "../geo.ts";
 import {
   bufferLines,
@@ -82,12 +83,14 @@ export function groundRegions(net: RoadNetwork): GroundRegions {
     const pts = slicePolyline(e.pts, a + 3, e.length - b - 3);
     if (pts.length >= 2) medianLines.push({ hw: e.p.median / 2, pts });
   }
-  const median = intersect(union(...medianLines.map((m) => bufferLines([m.pts], m.hw, "butt"))), carriageway);
+  // Divided roads mapped as two one-way ways: the strip between the carriageways.
+  const dual = difference(dualCarriagewayGaps(drivable), union(carriageway, footpath));
+  const median = union(intersect(union(...medianLines.map((m) => bufferLines([m.pts], m.hw, "butt"))), carriageway), dual);
 
   // Ground under flyovers and their ramps is flattened too.
   const raised = union(...net.edges.filter((e) => isRaised(e) && e.p.drivable).map((e) => bufferLines([e.pts], e.p.width / 2 + 1)));
 
-  return { carriageway, footpath, median, paved: union(carriageway, footpath, raised) };
+  return { carriageway, footpath, median, paved: union(carriageway, footpath, raised, dual) };
 }
 
 /**
