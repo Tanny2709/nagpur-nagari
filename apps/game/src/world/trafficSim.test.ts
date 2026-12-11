@@ -115,6 +115,30 @@ describe("TrafficSim", () => {
     expect(v.s).toBeLessThan(60 - KINDS.car.length / 2);
   });
 
+  it("stops a bus at a bus stop, by the kerb, for a while, then moves on", () => {
+    const sim = new TrafficSim(loop({ stops: [{ lane: 0, s: 60, kind: "bus" }] }), 1, 1);
+    const v = sim.vehicles[0];
+    Object.assign(v, { kind: "bus", lane: 0, nextLane: 1, later: [], path: [[0, 0, 0], [100, 0, 0]], cum: [0, 100], s: 5, seg: 0, speed: 8, desired: 10, lateral: 0, lateralGoal: 0 });
+    (sim as unknown as { planStop: (v: unknown, start: number) => void }).planStop(v, 0);
+    expect(v.stopAt).toBe(60);
+    let stoppedFor = 0;
+    let where = 0;
+    let side = 0;
+    for (let k = 0; k < 60 * 20; k++) {
+      sim.step(0.05);
+      if (v.lane === 0 && v.speed < 0.05) {
+        stoppedFor += 0.05;
+        where = v.s;
+        side = v.lateral;
+      }
+    }
+    expect(stoppedFor).toBeGreaterThan(14);
+    expect(stoppedFor).toBeLessThan(30);
+    expect(Math.abs(where - 60)).toBeLessThan(1.5);
+    expect(side).toBeGreaterThan(0.2); // pulled over to the (left) kerb
+    expect(v.lane).not.toBe(0); // and drove on
+  });
+
   it("lets a two-wheeler filter past a stopped car", () => {
     const sim = new TrafficSim(loop({ signals: [{ node: 1, cycleS: 1000, allRedS: 0, phases: [{ lanes: [99], greenS: 1000, amberS: 0 }, { lanes: [0], greenS: 0, amberS: 0 }] }] }), 2, 1);
     const [car, bike] = sim.vehicles;

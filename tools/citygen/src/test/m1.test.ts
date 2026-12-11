@@ -239,6 +239,18 @@ suite("M1 build on real data", () => {
     expect(Math.max(...sizes.values()) / used.length).toBeGreaterThan(0.6);
   });
 
+  it("puts bus stops on kerb lanes: the mapped ones, and more along main roads", async () => {
+    const { graph } = await get();
+    expect(graph.stops.filter((s) => s.source === "osm").length).toBeGreaterThanOrEqual(1);
+    expect(graph.stops.length).toBeGreaterThan(20);
+    for (const st of graph.stops) {
+      const lane = graph.lanes[st.lane];
+      expect(lane.index).toBe(0);
+      expect(st.s).toBeGreaterThan(0);
+      expect(st.s).toBeLessThan(graph.edges[lane.edge].length);
+    }
+  });
+
   it("signals the junctions OSM tags with traffic lights", async () => {
     const { graph } = await get();
     expect(graph.signals.length).toBeGreaterThanOrEqual(10);

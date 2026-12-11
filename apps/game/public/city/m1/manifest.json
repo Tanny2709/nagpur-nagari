@@ -478,8 +478,8 @@
   ],
   "roadgraph": {
     "url": "roadgraph.json",
-    "bytes": 459159,
-    "sha256": "faa3c25dd8b3982788aaf84bb423d5d56549cb3f925184fd817a83f3f64236f0"
+    "bytes": 461938,
+    "sha256": "5aa729901ca49cad98efd05f0b1bbd78dfcc4fa40861aed9ee77362d31a953e3"
   },
   "walkgraph": {
     "url": "walkgraph.json",
@@ -522,6 +522,7 @@
     "utilityPoles": 265,
     "wireSpans": 247,
     "walkLinks": 3192,
+    "busStops": 53,
     "walkCrossings": 1059,
     "roofTanks": 1085,
     "stairRooms": 392,

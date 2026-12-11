@@ -20,6 +20,8 @@ export interface RoadGraph {
   lanes: { id: number; edge: number; dir: 1 | -1; index: number; offset: number; from: number; to: number }[];
   connections: { from: number; to: number; turn: "straight" | "left" | "right" | "uturn" }[];
   exits: number[];
+  /** Bus stops: distance s along a kerb lane (absent before M3). */
+  stops?: { lane: number; s: number; kind: "bus"; source?: "osm" | "rule" }[];
   signals: { node: number; cycleS: number; allRedS: number; phases: { lanes: number[]; greenS: number; amberS: number }[] }[];
 }
 
@@ -133,6 +135,11 @@ export interface Vehicle {
   waiting: number;
   /** Lane it came from, while still crossing a junction (for the junction rule). */
   crossingFrom: number | undefined;
+  /** A stop ahead on this lane (bus stop, or an auto dropping someone off): path distance. */
+  stopAt: number | undefined;
+  /** Seconds it will wait there, and whether it has pulled in. */
+  dwellFor: number;
+  dwelling: boolean;
 }
 
 /** What the traffic should avoid and hide spawns from: the player and where they are looking. */
@@ -150,6 +157,8 @@ export interface Observer {
 
 /** Radius of a person on a crossing, for braking. */
 const PERSON_RADIUS_M = 0.35;
+/** Chance an auto pulls over somewhere along a main-road lane it drives. */
+const AUTO_STOP_CHANCE = 0.2;
 
 export class TrafficSim {
   readonly vehicles: Vehicle[] = [];
@@ -159,6 +168,7 @@ export class TrafficSim {
   private signalAt = new Map<number, RoadGraph["signals"][number]>();
   private onLane = new Map<number, Vehicle[]>();
   private incoming = new Map<number, [Vehicle, number][]>();
+  private stopsOn = new Map<number, number[]>();
   /** Each vehicle's index this step (for merge priority), and vehicles crossing each junction. */
   private order = new Map<Vehicle, number>();
   private crossing = new Map<number, Vehicle[]>();
@@ -179,6 +189,11 @@ export class TrafficSim {
       this.next.set(c.from, list);
     }
     for (const s of g.signals) this.signalAt.set(s.node, s);
+    for (const st of g.stops ?? []) {
+      const list = this.stopsOn.get(st.lane) ?? [];
+      list.push(st.s);
+      this.stopsOn.set(st.lane, list.sort((a, b) => a - b));
+    }
     // Kinds in proportion, shuffled.
     for (let i = 0; i < count; i++) {
       const kind = this.pickKind();
@@ -261,12 +276,33 @@ export class TrafficSim {
       blocked: 0,
       waiting: 0,
       crossingFrom: undefined,
+      stopAt: undefined,
+      dwellFor: 0,
+      dwelling: false,
     };
+    this.planStop(v, 0);
     v.desired = this.desiredOn(v, lane);
     v.speed = v.desired * 0.6;
     v.nextLane = this.chooseNext(v, lane);
     this.planAhead(v);
     return v;
+  }
+
+  /**
+   * Buses stop at the next bus stop on the lane; autos now and then pull over on main roads to
+   * drop someone off. `laneStart` is where the lane begins along the vehicle's path.
+   */
+  private planStop(v: Vehicle, laneStart: number) {
+    v.stopAt = undefined;
+    v.dwelling = false;
+    const laneLen = this.laneLen[v.lane];
+    if (v.kind === "bus") {
+      const next = this.stopsOn.get(v.lane)?.find((st) => laneStart + st > v.s + 8);
+      if (next !== undefined) [v.stopAt, v.dwellFor] = [laneStart + next, 15 + 10 * this.rand()];
+    } else if (v.kind === "auto" && laneLen > 70 && this.isMain(v.lane) && this.rand() < AUTO_STOP_CHANCE) {
+      const at = laneStart + 25 + this.rand() * (laneLen - 45);
+      if (at > v.s + 15) [v.stopAt, v.dwellFor] = [at, 4 + 6 * this.rand()];
+    }
   }
 
   private desiredOn(v: Vehicle, lane: number) {
@@ -407,6 +443,23 @@ export class TrafficSim {
       }
       if (held && toLine < gap) [gap, leadSpeed, wide] = [Math.max(0.05, toLine), 0, true];
 
+      // A stop ahead: ease over to the kerb, pull up at it, wait, move off.
+      if (v.stopAt !== undefined) {
+        const toStop = v.stopAt - v.s;
+        if (v.dwelling) {
+          gap = 0.05;
+          leadSpeed = 0;
+          v.dwellFor -= dt;
+          if (v.dwellFor <= 0) [v.stopAt, v.dwelling, v.lateralGoal] = [undefined, false, 0];
+        } else if (toStop < spec.gap + 1 && v.speed < 0.4) v.dwelling = true;
+        else if (toStop < -3) [v.stopAt, v.lateralGoal] = [undefined, 0]; // ran past it (held up by something)
+        else {
+          // IDM keeps spec.gap short of an obstacle: put the obstacle that far past the stop.
+          if (toStop + spec.gap < gap) [gap, leadSpeed, wide] = [Math.max(0.05, toStop + spec.gap), 0, true];
+          if (toStop < 50) v.lateralGoal = Math.max(0, this.laneWidth(v.lane) / 2 - spec.width / 2 - 0.15);
+        }
+      }
+
       // The player, and people on crossings: brake for them when they are in the way ahead.
       const blockers = obs?.blockers;
       if (obs?.obstacle || blockers?.length) {
@@ -432,6 +485,10 @@ export class TrafficSim {
         }
         const step = Math.sign(v.lateralGoal - v.lateral) * Math.min(Math.abs(v.lateralGoal - v.lateral), 0.8 * dt);
         if (step && this.sideClear(v, v.lateral + step)) v.lateral += step;
+      } else if (v.lateral !== v.lateralGoal) {
+        // Wider vehicles only move over to pull in at a stop, and back out after.
+        const step = Math.sign(v.lateralGoal - v.lateral) * Math.min(Math.abs(v.lateralGoal - v.lateral), 0.5 * dt);
+        if (this.sideClear(v, v.lateral + step)) v.lateral += step;
       }
 
       this.advance(i, v.speed * dt, obs);
@@ -517,6 +574,7 @@ export class TrafficSim {
     v.seg = 0;
     v.crossingFrom = from;
     v.waiting = 0;
+    this.planStop(v, v.cum[1]);
     v.desired = this.desiredOn(v, v.lane);
     v.nextLane = v.later.shift() ?? this.chooseNext(v, v.lane);
     this.planAhead(v);

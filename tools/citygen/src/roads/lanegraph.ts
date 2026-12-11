@@ -4,7 +4,8 @@
 
 import type { Terrain } from "../terrain.ts";
 import { laneOffset, isSignalJunction } from "./markings.ts";
-import { dirAt, type RoadEdge, type RoadNetwork } from "./network.ts";
+import type { XY } from "../geo.ts";
+import { dirAt, isRaised, type RoadEdge, type RoadNetwork, setbacks } from "./network.ts";
 
 export type Turn = "straight" | "left" | "right" | "uturn";
 
@@ -47,6 +48,8 @@ export interface LaneGraph {
   connections: { from: number; to: number; turn: Turn }[];
   /** Lanes that end with nowhere to go: one-way roads leaving the mapped area. Traffic despawns here. */
   exits: number[];
+  /** Where buses stop: distance s along a (kerb) lane. */
+  stops: { lane: number; s: number; kind: "bus"; source: "osm" | "rule" }[];
   signals: { node: number; cycleS: number; allRedS: number; phases: { lanes: number[]; greenS: number; amberS: number }[] }[];
 }
 
@@ -55,10 +58,15 @@ const GREEN_S = 30; // TODO-VERIFY: real signal timings at Nagpur Squares
 const AMBER_S = 3;
 const ALL_RED_S = 2;
 
-export function buildLaneGraph(net: RoadNetwork, terrain: Terrain): LaneGraph {
+/** A bus stop further than this from any road's kerb isn't on a road we build. */
+const STOP_REACH_M = 12;
+const RULE_STOP_ROADS = new Set(["trunk", "primary", "secondary"]);
+const RULE_STOP_SPACING_M = 350;
+
+export function buildLaneGraph(net: RoadNetwork, terrain: Terrain, busStops: XY[] = []): LaneGraph {
   const drivable = net.edges.filter((e) => e.p.drivable);
   const edgeIndex = new Map<number, number>(); // network edge id -> graph edge id
-  const g: LaneGraph = { version: 1, units: "m", trafficSide: "left", nodes: [], edges: [], lanes: [], connections: [], exits: [], signals: [] };
+  const g: LaneGraph = { version: 1, units: "m", trafficSide: "left", nodes: [], edges: [], lanes: [], connections: [], exits: [], signals: [], stops: [] };
 
   const usedNodes = new Set<number>();
   for (const e of drivable) {
@@ -187,7 +195,60 @@ export function buildLaneGraph(net: RoadNetwork, terrain: Terrain): LaneGraph {
       g.signals.push({ node: id, allRedS: ALL_RED_S, phases, cycleS: phases.reduce((t, p) => t + p.greenS + p.amberS + ALL_RED_S, 0) });
     }
   }
+  // Bus stops: on the kerb lane of the side of the road they stand on.
+  for (const stop of busStops) {
+    let best: { e: RoadEdge; along: number; side: number; d: number } | undefined;
+    for (const e of drivable) {
+      if (isRaised(e) || e.p.highway === "service") continue;
+      const { along, side, d } = project(e.pts, stop);
+      const off = Math.max(0, d - e.p.width / 2);
+      if (off < STOP_REACH_M && (!best || off < best.d)) best = { e, along, side, d: off };
+    }
+    if (!best) continue;
+    // Left-hand traffic: the kerb on the left of the edge's direction serves dir 1.
+    const dir = best.side >= 0 || !best.e.p.lanesBwd ? 1 : -1;
+    const lane = lanesOf.get(`${best.e.id}:${dir}`)?.[0];
+    if (lane === undefined) continue;
+    const s = dir === 1 ? best.along : best.e.length - best.along;
+    // Not in a junction, nor so close to an end that buses couldn't stop in time.
+    if (s < 12 || best.e.length - s < 6) continue;
+    g.stops.push({ lane, s: r2(s), kind: "bus", source: "osm" });
+  }
+  // OSM maps few stops here: more by rule, about every RULE_STOP_SPACING_M along the kerb lanes
+  // of main roads, clear of junctions and of the mapped stops.
+  for (const e of drivable) {
+    if (isRaised(e) || !RULE_STOP_ROADS.has(e.p.highway)) continue;
+    const [sa, sb] = setbacks(net, e);
+    for (const dir of [1, -1] as const) {
+      const lane = lanesOf.get(`${e.id}:${dir}`)?.[0];
+      if (lane === undefined) continue;
+      const [lo, hi] = dir === 1 ? [sa + 25, e.length - sb - 15] : [sb + 25, e.length - sa - 15];
+      const phase = (((e.id * 7919 + (dir === 1 ? 0 : 3571)) % 1000) / 1000) * RULE_STOP_SPACING_M;
+      for (let at = lo + phase; at < hi; at += RULE_STOP_SPACING_M) {
+        if (g.stops.some((st) => st.lane === lane && Math.abs(st.s - at) < 100)) continue;
+        g.stops.push({ lane, s: r2(at), kind: "bus", source: "rule" });
+      }
+    }
+  }
   return g;
+}
+
+/** Distance along a polyline of the point nearest p, which side p is on (+ left), and how far. */
+function project(pts: XY[], p: XY): { along: number; side: number; d: number } {
+  let best = { along: 0, side: 0, d: Number.POSITIVE_INFINITY };
+  let acc = 0;
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const [a, b] = [pts[k], pts[k + 1]];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy);
+    if (!l) continue;
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (l * l)));
+    const qx = a[0] + dx * t, qy = a[1] + dy * t;
+    const d = Math.hypot(p[0] - qx, p[1] - qy);
+    if (d < best.d) best = { along: acc + t * l, side: dx * (p[1] - a[1]) - dy * (p[0] - a[0]), d };
+    acc += l;
+  }
+  return best;
 }
 
 /** Smallest difference between two axis angles in [0, π). */

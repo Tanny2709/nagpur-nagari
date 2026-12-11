@@ -83,7 +83,10 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
   const { buildings, shopWalls, realShops, roof } = emitBuildings(sink, terrain, footprints, net.edges, shops);
 
   const props = { ...placeProps(net, regions, footprints, cover, area.rect, area.landmarks, raw.landcover && { ...raw.landcover, proj: area.proj }), ...roof };
-  const graph = buildLaneGraph(net, terrain);
+  const busStops = raw.osm.elements
+    .filter((e) => e.type === "node" && e.lat !== undefined && (e.tags?.highway === "bus_stop" || (e.tags?.public_transport === "platform" && e.tags?.bus === "yes")))
+    .map((e) => area.proj.toLocal(e.lat!, e.lon!));
+  const graph = buildLaneGraph(net, terrain, busStops);
   const walk = buildWalkGraph(net, terrain, regions.carriageway);
   const outDir = join(OUT_ROOT, area.id);
   const T = area.tileSizeM;
@@ -130,6 +133,7 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
       utilityPoles: props.poles.length / 3,
       wireSpans: props.wires.length / 2,
       walkLinks: walk.links.length,
+      busStops: graph.stops.length,
       walkCrossings: walk.links.filter((l) => l.kind === 2).length,
       roofTanks: roof.tanks.length / 4,
       stairRooms: roof.stairs.length / 7,
