@@ -71,6 +71,22 @@ describe("WalkSim", () => {
     expect(sim.walkers[0].link).not.toBe(0);
   });
 
+  it("stops short of the player and steps round them", () => {
+    const sim = walkerAtKerb(false);
+    const obs = { x: 0, z: 0, fx: 1, fz: 0, player: { x: 8, z: 0.1 } };
+    sim.step(0.05, obs); // the first step places everyone round the observer
+    Object.assign(sim.walkers[0], { link: 0, dir: 1, s: 2, lateral: 0, dodge: 0, pending: undefined });
+    const p = { x: 0, y: 0, z: 0, heading: 0 };
+    let closest = Number.POSITIVE_INFINITY;
+    for (let k = 0; k < 20 * 12 && sim.walkers[0].link === 0; k++) {
+      sim.step(0.05, obs);
+      sim.pose(0, p);
+      closest = Math.min(closest, Math.hypot(p.x - 8, p.z - 0.1));
+    }
+    expect(closest).toBeGreaterThan(0.45); // never walked into them
+    expect(sim.walkers[0].link !== 0 || sim.walkers[0].s > 9).toBe(true); // and got past
+  });
+
   it("reports people on crossings for the traffic to brake for", () => {
     const sim = walkerAtKerb(false);
     Object.assign(sim.walkers[0], { link: 1, dir: 1, s: 5 });

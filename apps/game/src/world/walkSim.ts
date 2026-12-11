@@ -46,6 +46,8 @@ export interface Walker {
   phase: number;
   /** Model variant (0 man, 1 woman). */
   look: number;
+  /** Extra sideways step (m, + left) to get round the player; eases back to 0. */
+  dodge: number;
   /** Next link chosen while waiting to take it, and its direction. */
   pending?: { link: number; dir: 1 | -1 };
 }
@@ -55,7 +57,16 @@ export interface WalkObserver {
   z: number;
   fx: number;
   fz: number;
+  /** The player on foot or on the scooter: walkers stop short of them and step round. */
+  player?: { x: number; z: number };
 }
+
+/** Walkers stop this far short of the player, and step aside up to DODGE_M to get round. */
+const PLAYER_CLEAR_M = 1.1;
+const DODGE_M = 0.75;
+const DODGE_SPEED = 1.2;
+/** Half-width of the path a walker needs clear: two people's shoulders. */
+const PASSING_M = 0.5;
 
 /** What the walkers need to know about the traffic. */
 export interface TrafficView {
@@ -143,6 +154,7 @@ export class WalkSim {
         moving: true,
         phase: this.rand() * Math.PI * 2,
         look: this.rand() < 0.45 ? 1 : 0,
+        dodge: 0,
       };
     }
     return undefined;
@@ -196,6 +208,14 @@ export class WalkSim {
         }
         this.enter(w, w.pending.link, w.pending.dir);
       }
+      const side = obs?.player ? this.inTheWay(i, obs.player) : 0;
+      if (side) {
+        // Someone in the way: pause, and step aside, away from them.
+        w.moving = false;
+        w.dodge = Math.max(-DODGE_M, Math.min(DODGE_M, w.dodge - side * DODGE_SPEED * dt));
+        continue;
+      }
+      if (w.dodge) w.dodge = Math.sign(w.dodge) * Math.max(0, Math.abs(w.dodge) - 0.25 * dt);
       w.moving = true;
       const pace = this.g.links[w.link].kind === WalkKind.crossing ? 1.25 : 1;
       w.s += w.dir * w.speed * pace * dt;
@@ -231,6 +251,25 @@ export class WalkSim {
     }
   }
 
+  private scratch = { x: 0, y: 0, z: 0, heading: 0 };
+
+  /**
+   * When the player stands just ahead of walker i in its path: +1 if they are to the walker's
+   * left (so it steps right), -1 if to its right; else 0.
+   */
+  private inTheWay(i: number, player: { x: number; z: number }): number {
+    const p = this.scratch;
+    this.pose(i, p);
+    const dx = player.x - p.x, dz = player.z - p.z;
+    if (Math.abs(dx) > 3 || Math.abs(dz) > 3) return 0;
+    const fx = -Math.sin(p.heading), fz = -Math.cos(p.heading);
+    const ahead = dx * fx + dz * fz;
+    // Left of travel (fx, fz) is (fz, -fx).
+    const left = dx * fz - dz * fx;
+    if (ahead <= 0 || ahead > PLAYER_CLEAR_M + 0.5 || Math.abs(left) > PASSING_M) return 0;
+    return left >= 0 ? 1 : -1;
+  }
+
   private enter(w: Walker, link: number, dir: 1 | -1) {
     w.link = link;
     w.dir = dir;
@@ -253,7 +292,7 @@ export class WalkSim {
     let dx = (b[0] - a[0]) / seg, dz = (b[2] - a[2]) / seg;
     if (w.dir === -1) [dx, dz] = [-dx, -dz];
     // Keep to the walker's side of the way (left of travel is (dz, -dx)).
-    const off = w.lateral * (SPREAD[this.g.links[w.link].kind] ?? 0.3);
+    const off = w.lateral * (SPREAD[this.g.links[w.link].kind] ?? 0.3) + w.dodge;
     out.x = a[0] + (b[0] - a[0]) * t + dz * off;
     out.y = a[1] + (b[1] - a[1]) * t;
     out.z = a[2] + (b[2] - a[2]) * t - dx * off;

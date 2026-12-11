@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
 import { Color, InstancedBufferAttribute, InstancedMesh, Object3D, Vector3 } from "three";
 import { mulberry32 } from "../game/math";
+import { playerPose } from "../game/LocalPlayer";
 import { LOWERS, PEOPLE_MODELS, peopleMaterial, TOPS } from "./peopleModels";
 import { street } from "./streetState";
 import type { RoadGraph } from "./trafficSim";
@@ -83,6 +84,7 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
     obs.z = camera.position.z;
     obs.fx = forward.x / flat;
     obs.fz = forward.z / flat;
+    obs.player = playerPose.ready ? playerPose : undefined;
     sim.step(Math.min(dt, 0.1), obs, street.traffic);
     sim.crossingNow(street.blockers);
     for (let i = 0; i < sim.walkers.length; i++) {
