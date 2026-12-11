@@ -1,5 +1,7 @@
 # GTA-Nagpur build plan
 
+> **Superseded on 11 Dec 2026** by [v2-plan.md](v2-plan.md). v2 is single-player, with no accounts and no servers, so the multiplayer, voice, accounts and backend sections below no longer apply. This file is kept for history.
+
 11 Dec 2026
 
 ## Vision and scope
