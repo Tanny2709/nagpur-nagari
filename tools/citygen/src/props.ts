@@ -8,7 +8,7 @@
 import type { Landmark } from "./areas.ts";
 import type { Projection, XY } from "./geo.ts";
 import { LandCover, type LandcoverMeta, landcoverSampler } from "./fetch-landcover.ts";
-import { pointInRegion, type Region } from "./geom/poly.ts";
+import { intersect, pointInRegion, type Region, regionFromRings, toPolygons, union } from "./geom/poly.ts";
 import type { Footprint } from "./buildings.ts";
 import { isRaised, type RoadNetwork } from "./roads/network.ts";
 
@@ -305,6 +305,31 @@ export function placeProps(
         addTree(p, i * 7919 + j * 104729 + salt);
       }
   }
-  return { trees, lamps, poles, wires };
+  return { trees: dropTreesOnPaving(trees, union(regions.paved, regions.median)), lamps, poles, wires };
+}
+
+/** Half-side of the square around each trunk that must stay off paving (the m1 test checks it). */
+const TRUNK_CLEAR_M = 0.5;
+
+/**
+ * Exact pass after the 1 m mask: clips every tree's square against the paving in one go and
+ * drops the trees under any overlap (thin slivers of paving that the mask rounds away).
+ */
+function dropTreesOnPaving(trees: number[], paving: Region): number[] {
+  const r = TRUNK_CLEAR_M;
+  const rings: [number, number][][] = [];
+  for (let k = 0; k < trees.length; k += 4) {
+    const [x, y] = [trees[k], -trees[k + 1]];
+    rings.push([[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]]);
+  }
+  const hits = toPolygons(intersect(union(regionFromRings(rings)), paving)).flatMap((p) => p.outer);
+  if (!hits.length) return trees;
+  const out: number[] = [];
+  for (let k = 0; k < trees.length; k += 4) {
+    const [x, y] = [trees[k], -trees[k + 1]];
+    if (hits.some(([hx, hy]) => Math.abs(hx - x) <= r + 0.01 && Math.abs(hy - y) <= r + 0.01)) continue;
+    out.push(trees[k], trees[k + 1], trees[k + 2], trees[k + 3]);
+  }
+  return out;
 }
 

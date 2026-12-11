@@ -1,10 +1,12 @@
 // Loads a citygen area (apps/game/public/city/<area>/) and adds its tiles to the scene,
 // with static Rapier colliders built from the same meshes.
-// M1 loads every tile of the 1 km² area; streaming by distance arrives in M6.
+// It loads every tile of the area, but draws only tiles that reach inside the fog (anything
+// past the fog's far end would be invisible anyway). Streaming by distance arrives in M6.
 
+import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
-import { useEffect, useState } from "react";
-import { type Group, type Mesh, Vector3 } from "three";
+import { useEffect, useMemo, useState } from "react";
+import { Box3, Fog, type Group, type Mesh, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { useGame } from "../store";
@@ -72,6 +74,19 @@ export function World({ area }: { area: string }) {
       }
     };
   }, [area, world, rapier]);
+
+  // Footprint of each tile on the ground, for hiding tiles wholly beyond the fog.
+  const boxes = useMemo(() => tiles.map((g) => new Box3().setFromObject(g)), [tiles]);
+  useFrame(({ camera, scene }) => {
+    const far = scene.fog instanceof Fog ? scene.fog.far : Infinity;
+    const { x, z } = camera.position;
+    tiles.forEach((g, i) => {
+      const b = boxes[i];
+      const dx = Math.max(b.min.x - x, 0, x - b.max.x);
+      const dz = Math.max(b.min.z - z, 0, z - b.max.z);
+      g.visible = Math.hypot(dx, dz) < far;
+    });
+  });
 
   return (
     <>

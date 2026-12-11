@@ -148,10 +148,10 @@ suite("M1 build on real data", () => {
       }
       return union(regionFromRings(rings));
     };
-    expect(area(intersect(squares(props.lamps, 4, 0.1), regions.carriageway))).toBe(0);
+    expect(area(intersect(squares(props.lamps, 4, 0.1), regions.carriageway)), "lamps on the carriageway").toBe(0);
     const trees = squares(props.trees, 4, 0.5);
-    expect(area(intersect(trees, regions.paved))).toBe(0);
-    expect(area(intersect(trees, built))).toBe(0);
+    expect(area(intersect(trees, regions.paved)), "trees on paving").toBe(0);
+    expect(area(intersect(trees, built)), "trees in buildings").toBe(0);
   });
 
   it("runs utility poles along side streets, off the road, with wires between near neighbours", async () => {

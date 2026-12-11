@@ -21,7 +21,7 @@ pnpm install
 pnpm dev             # http://localhost:5173
 ```
 
-The generated city for M1 (1 km² around the Zero Mile Stone) is committed in `apps/game/public/city/m1/`, so no download is needed to play.
+The generated city (1 × 1.5 km, from 500 m north of the Zero Mile Stone down to past Variety Square; it began as 1 km² round Zero Mile in M1) is committed in `apps/game/public/city/m1/`, so no download is needed to play. Tiles and the bigger props (trees, tanks, stair rooms) are drawn only where they reach inside the fog.
 
 To test on a phone, open the Network URL that Vite prints. The phone must be on the same Wi-Fi.
 

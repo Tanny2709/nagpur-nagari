@@ -3,11 +3,14 @@
 // thin collider so the scooter can't ride through poles and trunks. After dusk the lamp heads
 // glow and each throws a pool of light on the road: additive discs, not real lights, so 200
 // street lights cost one draw call instead of 200 lights in every shader.
+//
+// The numerous props (trees, water tanks, stair rooms) are split into 250 m chunks, so the
+// camera's frustum skips chunks off screen and chunks wholly beyond the fog are hidden.
 
 import { useRapier } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
-import { AdditiveBlending, BoxGeometry, BufferGeometry, LineBasicMaterial, LineSegments, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D } from "three";
+import { AdditiveBlending, BoxGeometry, BufferGeometry, LineBasicMaterial, LineSegments, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, Fog, IcosahedronGeometry, InstancedMesh, type Material, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from "three";
 import { QUALITY } from "../quality";
 import type { Quality } from "../save";
 import { useGame } from "../store";
@@ -27,6 +30,30 @@ export interface PropsFile {
 }
 
 const UTILITY_POLE_H = 8;
+/** Side of a prop chunk, in metres (the tile size). */
+const CHUNK_M = 250;
+
+/** One instanced mesh per CHUNK_M square that has any instances. */
+function chunked(geometry: BufferGeometry, material: Material, items: { matrix: Matrix4; color?: Color }[]): InstancedMesh[] {
+  const groups = new Map<string, typeof items>();
+  const p = new Vector3();
+  for (const it of items) {
+    p.setFromMatrixPosition(it.matrix);
+    const key = `${Math.floor(p.x / CHUNK_M)},${Math.floor(p.z / CHUNK_M)}`;
+    const g = groups.get(key);
+    if (g) g.push(it);
+    else groups.set(key, [it]);
+  }
+  return [...groups.values()].map((g) => {
+    const mesh = new InstancedMesh(geometry, material, g.length);
+    g.forEach((it, i) => {
+      mesh.setMatrixAt(i, it.matrix);
+      if (it.color) mesh.setColorAt(i, it.color);
+    });
+    mesh.userData.chunk = true;
+    return mesh;
+  });
+}
 /** Wire attachment points across the cross-arm, metres from the pole. */
 const WIRE_OFFSETS = [-0.65, 0, 0.65];
 const WIRE_SEGMENTS = 8;
@@ -83,7 +110,7 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     const crown = new IcosahedronGeometry(1, 0);
     const tankMat = new MeshStandardMaterial({ color: "#232323", roughness: 0.55 });
     const plaster = new MeshStandardMaterial({ color: "#c9c0ae", roughness: 0.95 });
-    const tank = new CylinderGeometry(0.55, 0.55, 1.15, 10).translate(0, 0.58, 0);
+    const tank = new CylinderGeometry(0.55, 0.55, 1.15, 8).translate(0, 0.58, 0);
     const box = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     return { metal, bark, leaves, lampHead, poolMat, concrete, wireMat, tankMat, plaster, pole, arm, head, pool, utilityPole, tank, box, trunk, crown };
   }, []);
@@ -173,20 +200,19 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
         colliders.push(world.createCollider(rapier.ColliderDesc.cylinder(POLE_H / 2, 0.12).setTranslation(x, y + POLE_H / 2, z)));
       });
 
-      const trunks = new InstancedMesh(parts.trunk, parts.bark, trees.length);
-      const crowns = new InstancedMesh(parts.crown, parts.leaves, trees.length);
+      const trunkItems: { matrix: Matrix4 }[] = [];
+      const crownItems: { matrix: Matrix4; color: Color }[] = [];
       trees.forEach(([x, y, z, scale, variant], i) => {
         o.position.set(x, y, z);
         o.rotation.set(0, (x * 12.9898 + z * 78.233) % (2 * Math.PI), 0);
         o.scale.setScalar(scale);
         o.updateMatrix();
-        trunks.setMatrixAt(i, o.matrix);
+        trunkItems.push({ matrix: o.matrix.clone() });
         const [sx, sy, sz] = CROWN[variant] ?? CROWN[0];
         o.position.y = y + (TRUNK_H + sy * 0.7) * scale;
         o.scale.set(sx * scale, sy * scale, sz * scale);
         o.updateMatrix();
-        crowns.setMatrixAt(i, o.matrix);
-        crowns.setColorAt(i, LEAF[(i * 7 + variant) % LEAF.length]);
+        crownItems.push({ matrix: o.matrix.clone(), color: LEAF[(i * 7 + variant) % LEAF.length] });
         colliders.push(world.createCollider(rapier.ColliderDesc.cylinder((TRUNK_H * scale) / 2, 0.22 * scale).setTranslation(x, y + (TRUNK_H * scale) / 2, z)));
       });
 
@@ -237,26 +263,36 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
       pools.visible = false;
       // Roofs: heights come from citygen, so no raycasts.
       const tankData = data.tanks ?? [];
-      const tanks = new InstancedMesh(parts.tank, parts.tankMat, tankData.length / 4);
-      for (let k = 0, i = 0; k < tankData.length; k += 4, i++) {
+      const tankItems: { matrix: Matrix4 }[] = [];
+      for (let k = 0; k < tankData.length; k += 4) {
         o.position.set(tankData[k], tankData[k + 1], tankData[k + 2]);
         o.rotation.set(0, 0, 0);
         o.scale.setScalar(tankData[k + 3]);
         o.updateMatrix();
-        tanks.setMatrixAt(i, o.matrix);
+        tankItems.push({ matrix: o.matrix.clone() });
       }
       const stairData = data.stairs ?? [];
-      const stairs = new InstancedMesh(parts.box, parts.plaster, stairData.length / 7);
-      for (let k = 0, i = 0; k < stairData.length; k += 7, i++) {
+      const stairItems: { matrix: Matrix4 }[] = [];
+      for (let k = 0; k < stairData.length; k += 7) {
         const [x, y, z, w, d, h, rot] = stairData.slice(k, k + 7);
         o.position.set(x, y, z);
         o.rotation.set(0, rot, 0);
         o.scale.set(w, h, d);
         o.updateMatrix();
-        stairs.setMatrixAt(i, o.matrix);
+        stairItems.push({ matrix: o.matrix.clone() });
       }
 
-      const all = [poles, armMesh, heads, pools, utilityMesh, tanks, stairs, trunks, crowns];
+      const all = [
+        poles,
+        armMesh,
+        heads,
+        pools,
+        utilityMesh,
+        ...chunked(parts.tank, parts.tankMat, tankItems),
+        ...chunked(parts.box, parts.plaster, stairItems),
+        ...chunked(parts.trunk, parts.bark, trunkItems),
+        ...chunked(parts.crown, parts.leaves, crownItems),
+      ];
       for (const mesh of all) {
         mesh.matrixAutoUpdate = false;
         mesh.computeBoundingSphere();
@@ -271,6 +307,16 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     parts.lampHead.emissiveIntensity = on * 3;
     parts.poolMat.opacity = on * 0.32;
     for (const mesh of meshes) if (mesh.name === "lamp-pools") mesh.visible = on > 0.01;
+  });
+
+  // Hide prop chunks wholly beyond the fog.
+  useFrame(({ camera, scene }) => {
+    const far = scene.fog instanceof Fog ? scene.fog.far : Infinity;
+    for (const mesh of meshes) {
+      if (!(mesh instanceof InstancedMesh) || !mesh.userData.chunk || !mesh.boundingSphere) continue;
+      const c = mesh.boundingSphere.center;
+      mesh.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) - mesh.boundingSphere.radius < far;
+    }
   });
 
   return (

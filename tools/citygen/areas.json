@@ -23,8 +23,14 @@
   "landmarksNote": "Hand-made landmarks keep their ground: building footprints are cut back from these circles. x east, y north, metres from the origin. Keep in step with the positions in apps/game/src/game/Game.tsx.",
   "areas": {
     "m1": {
-      "label": "M1: 1 x 1 km around Zero Mile",
-      "halfSizeM": 500
+      "label": "M1/M2: Zero Mile to Variety Square, 1 x 1.5 km",
+      "rectM": {
+        "minX": -500,
+        "maxX": 500,
+        "minY": -1000,
+        "maxY": 500
+      },
+      "note": "Stretched 500 m south on 11 Dec 2026 to take in Variety Square (OSM node 4952370029, about 700 m south of Zero Mile), leaving it about 300 m from the edge."
     },
     "phase1": {
       "label": "Phase 1: Sitabuldi, Dharampeth, Futala, Civil Lines, Deekshabhoomi (plan D9)",

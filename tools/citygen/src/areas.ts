@@ -5,7 +5,8 @@ interface AreasFile {
   origin: LatLon & { name: string };
   tileSizeM: number;
   landmarks?: Landmark[];
-  areas: Record<string, { label: string; halfSizeM?: number; bbox?: Bbox }>;
+  /** One of: halfSizeM (a square round the origin), rectM (local metres), or bbox (lat/lon). */
+  areas: Record<string, { label: string; halfSizeM?: number; rectM?: LocalRect; bbox?: Bbox }>;
 }
 
 /** A hand-made model's spot, kept clear of generated buildings. Local metres. */
@@ -14,6 +15,19 @@ export interface Landmark {
   x: number;
   y: number;
   radiusM: number;
+}
+
+type LocalRect = { minX: number; maxX: number; minY: number; maxY: number };
+
+/** Lat/lon box enclosing a rectangle given in local metres (x east, y north). */
+function bboxOfRect(proj: Projection, r: LocalRect): Bbox {
+  const corners = [proj.toLatLon(r.minX, r.minY), proj.toLatLon(r.maxX, r.minY), proj.toLatLon(r.minX, r.maxY), proj.toLatLon(r.maxX, r.maxY)];
+  return {
+    south: Math.min(...corners.map((c) => c.lat)),
+    north: Math.max(...corners.map((c) => c.lat)),
+    west: Math.min(...corners.map((c) => c.lon)),
+    east: Math.max(...corners.map((c) => c.lon)),
+  };
 }
 
 export interface Area {
@@ -34,8 +48,8 @@ export function loadArea(id: string, file = new URL("../areas.json", import.meta
   const a = cfg.areas[id];
   if (!a) throw new Error(`Unknown area "${id}". Known: ${Object.keys(cfg.areas).join(", ")}`);
   const proj = makeProjection(cfg.origin);
-  const bbox = a.bbox ?? bboxAround(proj, a.halfSizeM ?? 500);
-  const r = localRect(proj, bbox);
+  const bbox = a.bbox ?? (a.rectM ? bboxOfRect(proj, a.rectM) : bboxAround(proj, a.halfSizeM ?? 500));
+  const r = a.rectM ?? localRect(proj, bbox);
   const t = cfg.tileSizeM;
   // Half a metre of tolerance: a lat/lon box's projected corners overshoot a round size by
   // millimetres (meridian convergence), which shouldn't add a whole row of tiles.
