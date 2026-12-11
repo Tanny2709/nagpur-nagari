@@ -17,6 +17,8 @@ export interface SaveGame {
 
 export interface Settings {
   quality: Quality;
+  /** Street sounds (horns so far). */
+  sound: boolean;
 }
 
 export interface KV {
@@ -35,7 +37,7 @@ export function newGame(now = Date.now()): SaveGame {
 
 export function defaultSettings(): Settings {
   const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-  return { quality: touch ? "medium" : "high" };
+  return { quality: touch ? "medium" : "high", sound: true };
 }
 
 /** Accepts only well-formed saves of a version we understand; anything else counts as no save. */
@@ -58,8 +60,8 @@ export function parseSave(raw: unknown): SaveGame | null {
 export function parseSettings(raw: unknown): Settings {
   const d = defaultSettings();
   if (!raw || typeof raw !== "object") return d;
-  const q = (raw as Partial<Settings>).quality;
-  return { quality: q === "low" || q === "medium" || q === "high" ? q : d.quality };
+  const { quality: q, sound } = raw as Partial<Settings>;
+  return { quality: q === "low" || q === "medium" || q === "high" ? q : d.quality, sound: typeof sound === "boolean" ? sound : d.sound };
 }
 
 export function createSaveStore(kv: KV) {

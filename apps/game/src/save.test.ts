@@ -46,10 +46,11 @@ describe.each([
   it("New game erases progress but keeps settings", async () => {
     const saves = createSaveStore(makeKV());
     await saves.saveGame({ ...newGame(), coins: 99 });
-    await saves.saveSettings({ quality: "low" });
+    await saves.saveSettings({ quality: "low", sound: false });
     await saves.deleteGame();
     expect(await saves.loadGame()).toBeNull();
     expect((await saves.loadSettings()).quality).toBe("low");
+    expect((await saves.loadSettings()).sound).toBe(false);
   });
 });
 
@@ -73,6 +74,7 @@ describe("parseSettings", () => {
     expect(["low", "medium", "high"]).toContain(parseSettings({ quality: "potato" }).quality);
     expect(parseSettings({ quality: "medium" }).quality).toBe("medium");
     expect(parseSettings({ quality: "high" }).quality).toBe("high");
+    expect(parseSettings({ quality: "high" }).sound).toBe(true); // settings saved before M3
   });
 });
 

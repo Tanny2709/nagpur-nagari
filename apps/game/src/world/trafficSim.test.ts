@@ -139,6 +139,41 @@ describe("TrafficSim", () => {
     expect(v.lane).not.toBe(0); // and drove on
   });
 
+  describe("honking", () => {
+    const car = (s: number, speed: number) => ({ kind: "car", lane: 0, nextLane: 1, later: [], path: [[0, 0, 0], [100, 0, 0]], cum: [0, 100], s, seg: 0, speed, desired: 10, lateral: 0, lateralGoal: 0, stopAt: undefined, dwelling: false, honkIn: 0, stuck: 0, patience: 2 });
+    const honksOver = (sim: TrafficSim, seconds: number, obs?: Parameters<TrafficSim["step"]>[1]) => {
+      const heard: number[] = [];
+      for (let k = 0; k < seconds * 20; k++) {
+        sim.step(0.05, obs);
+        heard.push(...sim.honks.map((h) => h.vehicle));
+      }
+      return heard;
+    };
+
+    it("honks at the player in the road", () => {
+      const sim = new TrafficSim(loop(), 1, 1);
+      Object.assign(sim.vehicles[0], car(5, 10));
+      expect(honksOver(sim, 6, { x: 50, z: 0, fx: 1, fz: 0, obstacle: { radius: 0.5 } })).toContain(0);
+    });
+
+    it("waits quietly in a queue at a red light", () => {
+      const signals = [{ node: 1, cycleS: 200, allRedS: 1, phases: [{ lanes: [3], greenS: 150, amberS: 3 }, { lanes: [0], greenS: 40, amberS: 3 }] }];
+      const sim = new TrafficSim(loop({ signals }), 3, 1);
+      sim.vehicles.forEach((v, i) => Object.assign(v, car(80 - i * 12, 6)));
+      expect(honksOver(sim, 60)).toEqual([]);
+      expect(sim.vehicles.every((v) => v.speed < 0.1)).toBe(true);
+    });
+
+    it("honks at a bus holding it up at a stop", () => {
+      const sim = new TrafficSim(loop({ stops: [{ lane: 0, s: 60, kind: "bus" }] }), 2, 1);
+      const [bus, behind] = sim.vehicles;
+      Object.assign(bus, { ...car(40, 8), kind: "bus" });
+      (sim as unknown as { planStop: (v: unknown, start: number) => void }).planStop(bus, 0);
+      Object.assign(behind, car(20, 8));
+      expect(honksOver(sim, 15)).toContain(1);
+    });
+  });
+
   it("lets a two-wheeler filter past a stopped car", () => {
     const sim = new TrafficSim(loop({ signals: [{ node: 1, cycleS: 1000, allRedS: 0, phases: [{ lanes: [99], greenS: 1000, amberS: 0 }, { lanes: [0], greenS: 0, amberS: 0 }] }] }), 2, 1);
     const [car, bike] = sim.vehicles;

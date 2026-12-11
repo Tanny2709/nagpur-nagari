@@ -8,6 +8,8 @@ import { Color, InstancedMesh, Object3D, Vector3 } from "three";
 import { mulberry32 } from "../game/math";
 import { playerPose } from "../game/LocalPlayer";
 import { KIND_ORDER, type Observer, type RoadGraph, TrafficSim, type VehicleKind } from "./trafficSim";
+import { HORN_RANGE_M, Horns } from "./horns";
+import { useGame } from "../store";
 import { street } from "./streetState";
 import { PAINTS, vehicleGeometry, vehicleMaterial } from "./vehicleModels";
 
@@ -18,6 +20,10 @@ export function Traffic({ area, count }: { area: string; count: number }) {
   const pose = useMemo(() => ({ x: 0, y: 0, z: 0, heading: 0 }), []);
   const obs = useMemo<Observer>(() => ({ x: 0, z: 0, fx: 0, fz: -1, obstacle: { radius: 0.6 } }), []);
   const forward = useMemo(() => new Vector3(), []);
+  const horns = useMemo(() => new Horns(), []);
+  const sound = useGame((s) => s.settings.sound);
+  useEffect(() => void (horns.enabled = sound), [horns, sound]);
+  useEffect(() => () => horns.dispose(), [horns]);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,6 +92,11 @@ export function Traffic({ area, count }: { area: string; count: number }) {
     obs.blockers = street.blockers;
     street.traffic = sim;
     sim.step(Math.min(dt, 0.1), obs);
+    horns.listen(camera.position.x, camera.position.y, camera.position.z, forward.x, forward.y, forward.z);
+    for (const h of sim.honks) {
+      sim.pose(h.vehicle, pose);
+      if (Math.hypot(pose.x - camera.position.x, pose.z - camera.position.z) < HORN_RANGE_M) horns.play(h.kind, h.beeps, h.long, pose.x, pose.y, pose.z);
+    }
     for (let i = 0; i < sim.vehicles.length; i++) {
       sim.pose(i, pose);
       dummy.position.set(pose.x, pose.y, pose.z);

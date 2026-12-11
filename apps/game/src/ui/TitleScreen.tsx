@@ -75,8 +75,12 @@ function Panel({ title, onClose, children }: { title: string; onClose: () => voi
 
 function SettingsPanel({ onClose }: { onClose: () => void }) {
   const quality = useGame((s) => s.settings.quality);
+  const sound = useGame((s) => s.settings.sound);
   return (
     <Panel title="Settings" onClose={onClose}>
+      <label>
+        <input type="checkbox" checked={sound} onChange={(e) => void updateSettings({ sound: e.target.checked })} /> Sound
+      </label>
       <label>
         Graphics
         <select value={quality} onChange={(e) => void updateSettings({ quality: e.target.value as Quality })}>

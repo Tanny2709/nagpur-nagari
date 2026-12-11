@@ -140,7 +140,34 @@ export interface Vehicle {
   /** Seconds it will wait there, and whether it has pulled in. */
   dwellFor: number;
   dwelling: boolean;
+  /** Honking: seconds held up, how long this driver puts up with it, rest until the next toot. */
+  stuck: number;
+  patience: number;
+  honkIn: number;
+  /** Stopped at a red light, or in the queue behind one (nobody honks at that). */
+  queuedAtRed: boolean;
 }
+
+/** What a vehicle is braking for. */
+const enum Cause {
+  none,
+  vehicle,
+  red,
+  junction,
+  player,
+  person,
+  stop,
+}
+
+/** A horn sounded this step. */
+export interface Honk {
+  vehicle: number;
+  kind: VehicleKind;
+  beeps: number;
+  long: boolean;
+}
+
+const HONK_REST_S = 6;
 
 /** What the traffic should avoid and hide spawns from: the player and where they are looking. */
 export interface Observer {
@@ -162,6 +189,8 @@ const AUTO_STOP_CHANCE = 0.2;
 
 export class TrafficSim {
   readonly vehicles: Vehicle[] = [];
+  /** Horns sounded during the last step. */
+  readonly honks: Honk[] = [];
   private paths: P3[][];
   private laneLen: number[];
   private next = new Map<number, number[]>();
@@ -279,6 +308,10 @@ export class TrafficSim {
       stopAt: undefined,
       dwellFor: 0,
       dwelling: false,
+      stuck: 0,
+      patience: 2 + 4 * this.rand(),
+      honkIn: 0,
+      queuedAtRed: false,
     };
     this.planStop(v, 0);
     v.desired = this.desiredOn(v, lane);
@@ -340,6 +373,7 @@ export class TrafficSim {
 
   step(dt: number, obs?: Observer) {
     this.time += dt;
+    this.honks.length = 0;
     // Vehicles per lane, nearest the start first; and who is crossing which junction.
     this.onLane.clear();
     this.order.clear();
@@ -385,10 +419,13 @@ export class TrafficSim {
       let gap = Number.POSITIVE_INFINITY;
       let leadSpeed = 0;
       let wide = false;
+      // What it is: a vehicle (and which), a red light, a junction, the player, a person, a stop.
+      let cause: Cause = Cause.none;
+      let lead: Vehicle | undefined;
       for (const o of this.onLane.get(v.lane)!) {
         if (o === v || o.s <= v.s || !overlapsSideways(v, o)) continue;
         const g = o.s - v.s - (spec.length + KINDS[o.kind].length) / 2;
-        if (g < gap) [gap, leadSpeed, wide] = [g, o.speed, !NARROW.has(o.kind)];
+        if (g < gap) [gap, leadSpeed, wide, cause, lead] = [g, o.speed, !NARROW.has(o.kind), Cause.vehicle, o];
         break;
       }
       // Along the planned route, up to LOOKAHEAD_M: vehicles on the lanes ahead, traffic merging
@@ -403,7 +440,7 @@ export class TrafficSim {
           for (const o of ahead) {
             if (o === v || !overlapsSideways(v, o)) continue;
             const g = d + o.s - (spec.length + KINDS[o.kind].length) / 2;
-            if (g < gap) [gap, leadSpeed, wide] = [g, o.speed, !NARROW.has(o.kind)];
+            if (g < gap) [gap, leadSpeed, wide, cause, lead] = [g, o.speed, !NARROW.has(o.kind), Cause.vehicle, o];
             break;
           }
         // Merging: others heading into the same lane from another street go first if they are
@@ -415,14 +452,14 @@ export class TrafficSim {
             const theirs = -at;
             if (theirs < d || (theirs === d && this.order.get(o)! < i)) {
               const g = d - theirs - (spec.length + KINDS[o.kind].length) / 2;
-              if (g < gap) [gap, leadSpeed, wide] = [g, o.speed, !NARROW.has(o.kind)];
+              if (g < gap) [gap, leadSpeed, wide, cause, lead] = [g, o.speed, !NARROW.has(o.kind), Cause.vehicle, o];
             }
           }
         const end = d + this.laneLen[lane];
         const sigAhead = r + 1 < routeLen ? this.signalAt.get(this.g.lanes[lane].to) : undefined;
         if (sigAhead && !isGreen(sigAhead, lane, this.time)) {
           const line = end - spec.length / 2 - 0.5;
-          if (line > (v.speed * v.speed) / (2 * spec.brake) - 1 && line < gap) [gap, leadSpeed, wide] = [line, 0, true];
+          if (line > (v.speed * v.speed) / (2 * spec.brake) - 1 && line < gap) [gap, leadSpeed, wide, cause] = [line, 0, true, Cause.red];
         }
         d = end;
       }
@@ -441,7 +478,7 @@ export class TrafficSim {
         v.waiting += dt;
         held = v.waiting < JUNCTION_PATIENCE_S;
       }
-      if (held && toLine < gap) [gap, leadSpeed, wide] = [Math.max(0.05, toLine), 0, true];
+      if (held && toLine < gap) [gap, leadSpeed, wide, cause] = [Math.max(0.05, toLine), 0, true, sig ? Cause.red : Cause.junction];
 
       // A stop ahead: ease over to the kerb, pull up at it, wait, move off.
       if (v.stopAt !== undefined) {
@@ -449,13 +486,14 @@ export class TrafficSim {
         if (v.dwelling) {
           gap = 0.05;
           leadSpeed = 0;
+          cause = Cause.stop;
           v.dwellFor -= dt;
           if (v.dwellFor <= 0) [v.stopAt, v.dwelling, v.lateralGoal] = [undefined, false, 0];
         } else if (toStop < spec.gap + 1 && v.speed < 0.4) v.dwelling = true;
         else if (toStop < -3) [v.stopAt, v.lateralGoal] = [undefined, 0]; // ran past it (held up by something)
         else {
           // IDM keeps spec.gap short of an obstacle: put the obstacle that far past the stop.
-          if (toStop + spec.gap < gap) [gap, leadSpeed, wide] = [Math.max(0.05, toStop + spec.gap), 0, true];
+          if (toStop + spec.gap < gap) [gap, leadSpeed, wide, cause] = [Math.max(0.05, toStop + spec.gap), 0, true, Cause.stop];
           if (toStop < 50) v.lateralGoal = Math.max(0, this.laneWidth(v.lane) / 2 - spec.width / 2 - 0.15);
         }
       }
@@ -464,13 +502,17 @@ export class TrafficSim {
       const blockers = obs?.blockers;
       if (obs?.obstacle || blockers?.length) {
         this.poseOf(v, pose);
-        let g = obs?.obstacle ? gapTo(pose, spec, obs.x, obs.z, obs.obstacle.radius) : Number.POSITIVE_INFINITY;
-        if (blockers) for (let b = 0; b < blockers.length; b += 2) g = Math.min(g, gapTo(pose, spec, blockers[b], blockers[b + 1], PERSON_RADIUS_M));
-        if (g < gap) [gap, leadSpeed, wide] = [Math.max(0.05, g), 0, true];
+        const gp = obs?.obstacle ? gapTo(pose, spec, obs.x, obs.z, obs.obstacle.radius) : Number.POSITIVE_INFINITY;
+        let gb = Number.POSITIVE_INFINITY;
+        if (blockers) for (let b = 0; b < blockers.length; b += 2) gb = Math.min(gb, gapTo(pose, spec, blockers[b], blockers[b + 1], PERSON_RADIUS_M));
+        if (gp < gap) [gap, leadSpeed, wide, cause] = [Math.max(0.05, gp), 0, true, Cause.player];
+        if (gb < gap) [gap, leadSpeed, wide, cause] = [Math.max(0.05, gb), 0, true, Cause.person];
       }
 
       const a = Math.max(-spec.brake * 2.5, idm(spec, v.speed, v.desired, gap, v.speed - leadSpeed));
+      const before = v.speed;
       v.speed = Math.max(0, v.speed + a * dt);
+      this.horn(i, v, cause, lead, gap, before, dt);
 
       // Two-wheelers held up behind something wide look for room on either side of it.
       if (NARROW.has(v.kind)) {
@@ -594,6 +636,24 @@ export class TrafficSim {
     out.y = a[1] + (b[1] - a[1]) * t;
     out.z = a[2] + (b[2] - a[2]) * t - dx * v.lateral;
     out.heading = Math.atan2(-dx, -dz);
+  }
+
+  /**
+   * Honking. Held up by anything but a red light (or a queue at one, or its own stop) for a
+   * second or few, or having to brake for the player: a toot or a few, then a breather.
+   */
+  private horn(i: number, v: Vehicle, cause: Cause, lead: Vehicle | undefined, gap: number, before: number, dt: number) {
+    v.queuedAtRed = cause === Cause.red || (cause === Cause.vehicle && !!lead?.queuedAtRed && gap < 15);
+    v.honkIn -= dt;
+    const annoyed = cause !== Cause.none && cause !== Cause.red && cause !== Cause.stop && !v.queuedAtRed;
+    const slowedBy = gap < 12 && v.speed < Math.max(1, v.desired * 0.3);
+    v.stuck = annoyed && slowedBy ? v.stuck + dt : 0;
+    const startled = cause === Cause.player && before > 3 && gap < 18;
+    if (v.honkIn > 0 || !(startled || v.stuck > v.patience)) return;
+    const r = this.rand();
+    this.honks.push({ vehicle: i, kind: v.kind, beeps: startled ? 1 + Math.floor(r * 2) : 1 + Math.floor(r * 3), long: r > 0.8 });
+    v.honkIn = HONK_REST_S + this.rand() * HONK_REST_S;
+    v.stuck = 0;
   }
 
   /** True when a vehicle doing more than walking pace is within r of (x, z). */
