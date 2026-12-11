@@ -126,7 +126,7 @@ These are the things I'm not sure about. I won't guess.
    - **Deekshabhoomi is outside** (21.1282, 79.0669), about 750 m south of the box's southern edge, but M6 needs it.
    - **Futala Lake sits on the western edge**: the lake's centre is at 79.0408 and Futala Square at 79.0408, against an edge at 79.040, so the box cuts through the lake.
    - Ambazari Lake (21.1287, 79.0457) is outside, which is expected for Phase 2.
-   - **Poddareshwar Ram Mandir isn't in OSM** under that name or any spelling we tried. On 11 Dec 2026 neither the Overpass API nor OSM's Nominatim search found it. The other Ram Mandirs in OSM are different temples (Ladikar at 21.1109, 79.1045; another at 21.1093, 79.0483). We need its exact location from you or from a site visit. It's also worth adding it to OSM.
+   - **Poddareshwar Ram Mandir** (Shri Poddareshwar Ram Temple): **21.1531553 N, 79.0918591 E**, from the place pin of a Google Maps link the owner supplied on 11 Dec 2026 (coordinates only; nothing else taken from Google). That is about 1.16 km east and 370 m north of Zero Mile: outside the M1 square, inside the Phase 1 box, so it's built with Phase 1. It isn't in OSM under that name; worth adding.
 2. Where the Wardha Road double-decker (road plus Metro) runs, relative to the Phase 1 box. It may only arrive with Phase 2.
 3. Which Metro line sections and stations fall inside Phase 1. The Sitabuldi interchange is close to Zero Mile, so the viaduct may be visible in M1's area.
 4. Which Squares in Phase 1 have working signals, traffic islands or roundabouts, and the rough signal timings.

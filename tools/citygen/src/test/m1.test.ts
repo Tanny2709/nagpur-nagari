@@ -120,6 +120,7 @@ suite("M1 build on real data", () => {
     }
     expect(manifest.attribution.some((a) => a.includes("Overture"))).toBe(true);
     expect(manifest.attribution.some((a) => a.includes("Google Open Buildings 2.5D"))).toBe(true);
+    if (raw.landcover) expect(manifest.attribution.some((a) => a.includes("ESA WorldCover project 2021"))).toBe(true);
   });
 
   it("gives every building wall a facade, and places of worship no shopfronts", async () => {
@@ -128,7 +129,8 @@ suite("M1 build on real data", () => {
       const b = t.parts.get("building");
       if (b) expect(b.facade?.length).toBe((b.pos.length / 3) * 4);
     }
-    expect(manifest.stats.shopWalls).toBeGreaterThan(20);
+    // Main roads, plus bazaar streets where WorldCover sees built-up land.
+    expect(manifest.stats.shopWalls).toBeGreaterThan(readRaw("m1", date!).landcover ? 150 : 20);
     for (const f of footprints) if (f.worship) expect(f.commercial).toBe(false);
   });
 

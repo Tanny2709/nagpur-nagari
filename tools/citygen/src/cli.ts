@@ -24,7 +24,8 @@ const t0 = performance.now();
 let date = arg("date");
 if (!date) {
   if (arg("offline")) date = latestRawDate(area.id);
-  else date = arg("refresh") ? await fetchRaw(area, { refresh: true }) : (latestRawDate(area.id) ?? (await fetchRaw(area)));
+  // Reuse the newest cache, downloading only what it lacks (data sources added since it was made).
+  else date = arg("refresh") ? await fetchRaw(area, { refresh: true }) : await fetchRaw(area, { date: latestRawDate(area.id) });
 }
 if (!date) throw new Error(`No cached data for ${area.id}. Run without --offline to download it.`);
 

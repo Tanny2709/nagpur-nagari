@@ -3,6 +3,7 @@ import { CapsuleCollider, RigidBody, type RapierRigidBody, useRapier } from "@re
 import { useRef, useState } from "react";
 import { Group, Vector3 } from "three";
 import { SCOOTER_PARK, SPAWN, SPEED, type MoveMode } from "../config";
+import { START_AT } from "../debug";
 import { consumeInteract, input, readMove } from "../input";
 import { useGame } from "../store";
 import { groundAt } from "../world/ground";
@@ -23,7 +24,7 @@ const lookTarget = new Vector3();
 const camGoal = new Vector3();
 
 export function LocalPlayer() {
-  const spawn = SPAWN;
+  const spawn = START_AT ?? SPAWN;
 
   const body = useRef<RapierRigidBody>(null);
   const visual = useRef<Group>(null);
@@ -31,7 +32,7 @@ export function LocalPlayer() {
   const [mode, setMode] = useState<MoveMode>("walk");
   const s = useRef({
     mode: "walk" as MoveMode,
-    heading: Math.PI, // facing north (-z)
+    heading: START_AT?.heading ?? Math.PI, // facing north (-z)
     speed: 0,
     // Within reach of the spawn, so E works straight away. y (body-centre height) is found by
     // a ray cast once the city has loaded.

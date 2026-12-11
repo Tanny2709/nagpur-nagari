@@ -41,7 +41,7 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     const leaves = new MeshStandardMaterial({ color: "#ffffff", roughness: 1, flatShading: true });
     const pole = new CylinderGeometry(0.07, 0.11, POLE_H, 6).translate(0, POLE_H / 2, 0);
     const arm = mergeGeometries([new BoxGeometry(1.8, 0.08, 0.08).translate(0.9, POLE_H - 0.1, 0), new BoxGeometry(0.6, 0.14, 0.28).translate(1.7, POLE_H - 0.18, 0)]);
-    const trunk = new CylinderGeometry(0.13, 0.2, TRUNK_H, 6).translate(0, TRUNK_H / 2, 0);
+    const trunk = new CylinderGeometry(0.13, 0.2, TRUNK_H, 5, 1, true).translate(0, TRUNK_H / 2, 0);
     const crown = new IcosahedronGeometry(1, 0);
     return { metal, bark, leaves, pole, arm, trunk, crown };
   }, []);

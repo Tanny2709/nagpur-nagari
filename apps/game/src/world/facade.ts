@@ -3,8 +3,8 @@
 // z = per-building seed, w = kind / 4 (0 plain, 1 shopfront wall, 2 place of worship).
 //
 // Floor bands, windows with sunshades (chajjas) and grilles, shop openings with rolling shutters
-// and blank sign boards. No textures: nothing to download or license. Sign boards carry no text
-// yet; invented shop names come with the shopfront pass.
+// and sign boards with invented shop names from a canvas atlas (signs.ts). Nothing to download
+// or license.
 
 export const FACADE_VERTEX_DECL = /* glsl */ `
 attribute vec4 _facade;
@@ -18,15 +18,8 @@ vCityNormal = mat3(modelMatrix) * objectNormal;`;
 export const FACADE_FRAGMENT_DECL = /* glsl */ `
 varying vec4 vFacade;
 varying vec3 vCityNormal;
-vec3 citySign(float r) {
-  // Board colours common on Nagpur shop streets: red, yellow, blue, green, white, saffron.
-  if (r < 0.2) return vec3(0.72, 0.12, 0.1);
-  if (r < 0.38) return vec3(0.93, 0.76, 0.12);
-  if (r < 0.54) return vec3(0.12, 0.3, 0.62);
-  if (r < 0.68) return vec3(0.15, 0.5, 0.25);
-  if (r < 0.84) return vec3(0.92, 0.91, 0.86);
-  return vec3(0.93, 0.5, 0.12);
-}`;
+uniform sampler2D citySigns;
+`;
 
 /** Runs after <color_fragment>: rewrites diffuseColor.rgb and sets float cityRough. */
 export const FACADE_FRAGMENT = /* glsl */ `
@@ -55,7 +48,11 @@ float cityRough = 1.0;
       // Ground-floor shop: an opening per bay, open or shuttered, and a sign board above.
       float inBay = step(0.05, fu) * step(fu, 0.95);
       if (fv > 0.75 && fv < 0.95) {
-        col = citySign(cityHash(vec2(bay, seed * 53.0)));
+        // One board per bay, picked from the atlas's 4 x 8 cells.
+        float idx = floor(cityHash(vec2(bay, seed * 53.0)) * 32.0);
+        vec2 cell = vec2(mod(idx, 4.0), floor(idx / 4.0));
+        vec2 suv = vec2(clamp((fu - 0.03) / 0.94, 0.0, 1.0), (fv - 0.75) / 0.2);
+        col = texture2D(citySigns, vec2((cell.x + suv.x) / 4.0, 1.0 - (cell.y + 1.0 - suv.y) / 8.0)).rgb;
         cityRough = 0.6;
       } else if (fv < 0.72 && inBay > 0.5) {
         if (r < 0.65) {

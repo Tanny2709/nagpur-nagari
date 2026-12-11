@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import { fromUrl } from "geotiff";
 import type { Area } from "./areas.ts";
+import { fetchLandcover, type LandcoverMeta } from "./fetch-landcover.ts";
 import { fetchBuildings, type HeightsMeta, type OvertureBuilding } from "./fetch-buildings.ts";
 import { type Bbox, expandBbox } from "./geo.ts";
 
@@ -51,6 +52,8 @@ export interface RawData {
   dem: { meta: DemMeta; heights: Float32Array };
   /** Overture footprints and Open Buildings heights (plan D1); absent in caches made before M2. */
   buildings?: { release: string; overture: OvertureBuilding[]; heights: { meta: HeightsMeta; grid: Uint8Array } };
+  /** ESA WorldCover classes (10 m); absent in caches made before it was added. */
+  landcover?: { meta: LandcoverMeta; grid: Uint8Array };
   hashes: Record<string, string>;
 }
 
@@ -162,6 +165,7 @@ export async function fetchRaw(area: Area, opts: { refresh?: boolean; date?: str
   if (opts.refresh || !existsSync(join(dir, "osm.json"))) await fetchOsm(area, dir);
   if (opts.refresh || !existsSync(join(dir, "dem.bin"))) await fetchDem(area, dir);
   if (opts.refresh || !existsSync(join(dir, "overture-buildings.json")) || !existsSync(join(dir, "heights.bin"))) await fetchBuildings(area, dir);
+  if (opts.refresh || !existsSync(join(dir, "landcover.bin"))) await fetchLandcover(area, dir);
   return date;
 }
 
@@ -197,5 +201,11 @@ export function readRaw(areaId: string, date: string): RawData {
   } else {
     console.warn(`  no building data in data/raw/${areaId}/${date}: run without --offline to fetch it (OSM buildings only)`);
   }
-  return { dir, date, osm: JSON.parse(osmBuf.toString("utf8")) as OverpassResult, dem: { meta, heights }, buildings, hashes };
+  let landcover: RawData["landcover"];
+  if (existsSync(join(dir, "landcover.bin"))) {
+    const lcBuf = readFileSync(join(dir, "landcover.bin"));
+    landcover = { meta: JSON.parse(readFileSync(join(dir, "landcover.json"), "utf8")) as LandcoverMeta, grid: new Uint8Array(lcBuf) };
+    hashes["landcover.bin"] = sha256(lcBuf);
+  } else console.warn(`  no land cover in data/raw/${areaId}/${date}: run without --offline to fetch it (trees placed by rule only)`);
+  return { dir, date, osm: JSON.parse(osmBuf.toString("utf8")) as OverpassResult, dem: { meta, heights }, buildings, landcover, hashes };
 }

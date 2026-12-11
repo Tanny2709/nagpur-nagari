@@ -29,6 +29,10 @@ export const OSM_CREDIT = "Map data © OpenStreetMap contributors";
 export const BUILDINGS_CREDIT =
   "Buildings: Overture Maps Foundation (ODbL), from © OpenStreetMap contributors, Esri Community Maps contributors, Microsoft Global ML Building Footprints and Google Open Buildings. Heights: Google Open Buildings 2.5D Temporal (CC BY 4.0)";
 
+/** Tree cover and built-up land (ESA's requested wording, esa-worldcover.org). */
+export const LANDCOVER_CREDIT =
+  "Land cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0)";
+
 // TODO-VERIFY (plan open item 8): exact attribution wording required by the Copernicus DEM licence.
 export const ELEVATION_CREDIT =
   "Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved";

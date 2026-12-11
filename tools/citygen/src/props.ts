@@ -1,10 +1,12 @@
-// Street dressing placed by rule: street lights along main roads and trees in parks, on open
-// ground and along footpaths. OSM maps neither trees nor street lamps around Zero Mile, so these
-// are generic dressing, not claims about where real ones stand. Written to props.json; the game
+// Street dressing: street lights along main roads, and trees. OSM maps neither around Zero Mile.
+// Trees follow ESA WorldCover (10 m): dense where it sees tree cover, sparse on grass and bare
+// ground, plus street trees along footpaths; parks are planted densely. Individual trees and all
+// lamps are placed by rule, not where real ones stand. Written to props.json; the game
 // instances them and drops each onto the ground with a raycast.
 
 import type { Landmark } from "./areas.ts";
-import type { XY } from "./geo.ts";
+import type { Projection, XY } from "./geo.ts";
+import { LandCover, type LandcoverMeta, landcoverSampler } from "./fetch-landcover.ts";
 import type { Region } from "./geom/poly.ts";
 import type { Footprint } from "./buildings.ts";
 import { isRaised, type RoadNetwork } from "./roads/network.ts";
@@ -114,7 +116,10 @@ export function placeProps(
   cover: { park: Region; water: Region },
   rect: { minX: number; maxX: number; minY: number; maxY: number },
   landmarks: Landmark[],
+  landcover?: { meta: LandcoverMeta; grid: Uint8Array; proj: Projection },
 ): Props {
+  /** WorldCover class at a local point, or undefined without land cover data. */
+  const coverAt = landcover ? landcoverSampler(landcover, landcover.proj) : undefined;
   const mask = new Mask(rect);
   mask.fillRegion(regions.paved, PAVED);
   mask.fillRegion(regions.median, PAVED);
@@ -191,30 +196,35 @@ export function placeProps(
       const left: XY = [-dir[1], dir[0]];
       for (const side of [1, -1]) {
         seed++;
-        if (rand(seed, 0, 3) > 0.45) continue;
         const off = e.p.width / 2 + (side > 0 ? e.p.footLeft : e.p.footRight) + 1.3;
         const q: XY = [p[0] + left[0] * off * side, p[1] + left[1] * off * side];
+        // Leafy streets (tree cover in WorldCover) get more street trees.
+        const keep = coverAt ? (coverAt(q) === LandCover.tree ? 0.7 : 0.25) : 0.45;
+        if (rand(seed, 0, 3) > keep) continue;
         if (!inside(q) || !mask.clear(q[0], q[1], 1, PAVED | WATER | RESERVED) || !mask.clear(q[0], q[1], 2, BUILT) || tooClose(q, 6)) continue;
         addTree(q, seed);
       }
     }
   }
 
-  // Parks densely, other open ground sparsely, on a jittered grid.
-  for (const [cell, keep, flags] of [
-    [7, 0.75, PARK],
-    [15, 0.3, 0],
-  ] as const) {
+  // On a jittered grid: parks and WorldCover tree cover densely, other open ground sparsely.
+  const OPEN = new Set<number>([LandCover.shrub, LandCover.grass, LandCover.crop, LandCover.bare]);
+  const passes: [cell: number, keep: number, where: (p: XY, here: number) => boolean][] = [[7, 0.75, (_, here) => (here & PARK) !== 0]];
+  if (coverAt) {
+    passes.push([7.5, 0.7, (p, here) => !(here & PARK) && coverAt(p) === LandCover.tree]);
+    passes.push([16, 0.2, (p, here) => !(here & PARK) && OPEN.has(coverAt(p) ?? 0)]);
+  } else passes.push([15, 0.3, (_, here) => !(here & PARK)]);
+  for (const [n, [cell, keep, where]] of passes.entries()) {
+    const salt = 100 + n * 10;
     for (let x = rect.minX; x < rect.maxX; x += cell)
       for (let y = rect.minY; y < rect.maxY; y += cell) {
         const [i, j] = [Math.round(x / cell), Math.round(y / cell)];
-        if (rand(i, j, cell) > keep) continue;
-        const p: XY = [x + rand(i, j, cell + 1) * cell, y + rand(i, j, cell + 2) * cell];
+        if (rand(i, j, salt) > keep) continue;
+        const p: XY = [x + rand(i, j, salt + 1) * cell, y + rand(i, j, salt + 2) * cell];
         if (!inside(p)) continue;
-        const here = mask.at(p[0], p[1]);
-        if (flags === PARK ? !(here & PARK) : here & PARK) continue;
+        if (!where(p, mask.at(p[0], p[1]))) continue;
         if (!mask.clear(p[0], p[1], 1.5, PAVED | WATER | RESERVED) || !mask.clear(p[0], p[1], 2.5, BUILT) || tooClose(p, 5)) continue;
-        addTree(p, i * 7919 + j * 104729 + cell);
+        addTree(p, i * 7919 + j * 104729 + salt);
       }
   }
   return { trees, lamps };

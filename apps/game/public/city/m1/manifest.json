@@ -20,8 +20,8 @@
       "i": -1,
       "j": -1,
       "url": "tiles/-1_-1.glb",
-      "bytes": 73840,
-      "sha256": "83a227c1548dc0fa01a8d75ca074462a0d0ea85fbd716542c9328ba9fd391ac8",
+      "bytes": 73864,
+      "sha256": "f92f363e9a205d3165ad9160f1bb8c3ba01d5668404a5dee511cb6b7abe56d31",
       "triangles": 10177,
       "materials": [
         "asphalt",
@@ -39,8 +39,8 @@
       "i": -1,
       "j": -2,
       "url": "tiles/-1_-2.glb",
-      "bytes": 46872,
-      "sha256": "1f4420bcf1c8dbe90c45e7db26226da28439931cbd65ae64a0df218a41cc9eef",
+      "bytes": 46880,
+      "sha256": "0ec9514d5f09efeabeab3d468774f7fc05b953f4bf9e2e1e8e099616ded18de4",
       "triangles": 8687,
       "materials": [
         "asphalt",
@@ -53,8 +53,8 @@
       "i": -1,
       "j": 0,
       "url": "tiles/-1_0.glb",
-      "bytes": 89780,
-      "sha256": "2428383cddf41da09b08bb438ddc292ab93c55380772dcbe491b9a488deff8dd",
+      "bytes": 89800,
+      "sha256": "12f48e955af1156898096f3621f572618852985e2887dcf176f341558f6d6242",
       "triangles": 11732,
       "materials": [
         "asphalt",
@@ -72,8 +72,8 @@
       "i": -1,
       "j": 1,
       "url": "tiles/-1_1.glb",
-      "bytes": 90904,
-      "sha256": "815ada55a9390aac60800a391c6ac83818eef12e8861a43d3dd1a6c43bbeae2f",
+      "bytes": 90920,
+      "sha256": "799f5fb8bf84e480a26e413724e5f2928011bfb82183d92182b223126de04f73",
       "triangles": 12761,
       "materials": [
         "asphalt",
@@ -90,8 +90,8 @@
       "i": -2,
       "j": -1,
       "url": "tiles/-2_-1.glb",
-      "bytes": 88568,
-      "sha256": "b86bed0e4630441def36bf025adf53f12cf1b313700b5c795bacfc7664ba7af4",
+      "bytes": 88592,
+      "sha256": "6ac54251177dfd71dd0c7f67dc001e5d79e9d3091e561fb4555c855f800b373b",
       "triangles": 11460,
       "materials": [
         "asphalt",
@@ -109,8 +109,8 @@
       "i": -2,
       "j": -2,
       "url": "tiles/-2_-2.glb",
-      "bytes": 49312,
-      "sha256": "6a55e491d0a578ebf3a4d4accb2176001da8a8a74ba306c979d19b367584fcbf",
+      "bytes": 49320,
+      "sha256": "a0ea25349a1976c36c9abf19fa34f4b17318fc87d28d53b8c0246924ca75b3d8",
       "triangles": 8675,
       "materials": [
         "asphalt",
@@ -124,8 +124,8 @@
       "i": -2,
       "j": 0,
       "url": "tiles/-2_0.glb",
-      "bytes": 78852,
-      "sha256": "6538dcab6173f291cb7cf84defdbb22027bb76c7a07f836223d0a38ba6d1920d",
+      "bytes": 78916,
+      "sha256": "b3f3d9bb1b08c526e97dbc9bcabcd1c17484cbea508443030d249a4d47a550cc",
       "triangles": 10795,
       "materials": [
         "asphalt",
@@ -142,8 +142,8 @@
       "i": -2,
       "j": 1,
       "url": "tiles/-2_1.glb",
-      "bytes": 81916,
-      "sha256": "af0cc92dc203a35d7b1c489b5b795f5fa35143b45ac0a3973c66a4d14a5c8199",
+      "bytes": 81996,
+      "sha256": "e641202c08ab8e4a37558861be00acb7ef33cf48ec1255de42a7d8df5d0cd048",
       "triangles": 11320,
       "materials": [
         "asphalt",
@@ -160,8 +160,8 @@
       "i": 0,
       "j": -1,
       "url": "tiles/0_-1.glb",
-      "bytes": 56688,
-      "sha256": "cc5ccae43caccaed24b5beb1d9ecae7a95ec328f1e80fce1bc92a7857ed256db",
+      "bytes": 56708,
+      "sha256": "c31dd59262bf8d44a22272b63a8a0a23eb52eca04e105cf80e4bd2f89343876c",
       "triangles": 9095,
       "materials": [
         "asphalt",
@@ -178,8 +178,8 @@
       "i": 0,
       "j": -2,
       "url": "tiles/0_-2.glb",
-      "bytes": 159092,
-      "sha256": "a4bbdb74199c69fedff432c40d4100fca25a0e64247802020344fcc1c3618ec3",
+      "bytes": 159400,
+      "sha256": "35d9f5b38fca9e0cdc0be06b628fc5d91ffbf30297a2a755d49193f267490010",
       "triangles": 16225,
       "materials": [
         "asphalt",
@@ -198,8 +198,8 @@
       "i": 0,
       "j": 0,
       "url": "tiles/0_0.glb",
-      "bytes": 62096,
-      "sha256": "682b7ca8c51929b37038de531728fb80ef55191305099f391ac5111dd86827da",
+      "bytes": 62124,
+      "sha256": "a8cf375179da744a4dc44a5b730d463fdc83d7f90dc3a0058cf9f6cca160cab6",
       "triangles": 9633,
       "materials": [
         "asphalt",
@@ -252,8 +252,8 @@
       "i": 1,
       "j": -2,
       "url": "tiles/1_-2.glb",
-      "bytes": 110884,
-      "sha256": "b20fbc848a81d04b266658a61cd029c073f187f3cb247faf0889d25a84eac8b3",
+      "bytes": 111236,
+      "sha256": "39b0de933696f78aeddc7191ed424085690611ee9c353cdffe1a8fdb57887d04",
       "triangles": 12395,
       "materials": [
         "asphalt",
@@ -285,8 +285,8 @@
       "i": 1,
       "j": 1,
       "url": "tiles/1_1.glb",
-      "bytes": 109064,
-      "sha256": "ca688de6a7b7a9a4a90391157a24072678eedc58d25ece675ba3f4e76ca25514",
+      "bytes": 109084,
+      "sha256": "9a4b5ac89725974ac8eda60f42f127c292faf9b5d3b10230e9685a877178852b",
       "triangles": 12698,
       "materials": [
         "asphalt",
@@ -314,7 +314,8 @@
       "osm.json": "e7d20ee7482d96aa0b88dc7907b9f1af101ea31dbf284c87268d66fdcad51f65",
       "dem.bin": "10429f20ae4970b1eaf3f8f49b8718d75938d323f9001cb1022d411cbc8039b8",
       "overture-buildings.json": "f7a55bb8f18549f22a4d40961ac5b8469802a4219589980a6097cb476497ef8d",
-      "heights.bin": "d21f9b24f33c811c1aaf146217c9c11921477b6393bddde57bb845235ee233d9"
+      "heights.bin": "d21f9b24f33c811c1aaf146217c9c11921477b6393bddde57bb845235ee233d9",
+      "landcover.bin": "de4d70f0d4513145cd869a8ad90f6f3030665d676203f5e8e11c4563189a77a8"
     },
     "dem": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N21_00_E079_00_DEM/Copernicus_DSM_COG_10_N21_00_E079_00_DEM.tif",
     "demDatumM": 313.4
@@ -331,22 +332,23 @@
     "buildingHeightsFromNeighbours": 576,
     "buildingHeightsFromRules": 86,
     "buildingsDroppedOnRoads": 15,
-    "shopWalls": 68,
-    "commercialBuildings": 20,
-    "trees": 1492,
+    "shopWalls": 227,
+    "commercialBuildings": 1084,
+    "trees": 3872,
     "streetLights": 193,
     "triangles": 175123,
-    "tileBytes": 1286528
+    "tileBytes": 1287500
   },
   "attribution": [
     "Map data © OpenStreetMap contributors (ODbL)",
     "Buildings: Overture Maps Foundation, release 2026-11-18.0 (ODbL): © OpenStreetMap contributors, Esri Community Maps contributors, Microsoft Global ML Building Footprints, Google Open Buildings",
     "Building heights: Google Open Buildings 2.5D Temporal (CC BY 4.0)",
+    "Land cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0)",
     "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved"
   ],
   "props": {
     "url": "props.json",
-    "bytes": 36041,
-    "sha256": "be64a34a85610ae9d6be09fe3b1388b2a57de50e76a488bf08723e05e88d92e8"
+    "bytes": 86142,
+    "sha256": "6addefd14281336670ea09f2daec8f39a26183a265a05ba1fcf6f0ccc8f02c8f"
   }
 }

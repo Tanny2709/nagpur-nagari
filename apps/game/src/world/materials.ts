@@ -7,6 +7,7 @@
 import { DoubleSide, type Material, MeshStandardMaterial } from "three";
 import { QUALITY } from "../quality";
 import type { Quality } from "../save";
+import { signAtlas } from "./signs";
 import { FACADE_FRAGMENT, FACADE_FRAGMENT_DECL, FACADE_VERTEX, FACADE_VERTEX_DECL } from "./facade";
 
 const std = (color: string, extra: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}) =>
@@ -109,6 +110,7 @@ function withFacade(m: MeshStandardMaterial): MeshStandardMaterial {
   setDefines(m, { ...definesOf(m), CITY_DETAIL: "" });
   m.customProgramCacheKey = () => `city-facade-${"CITY_DETAIL" in definesOf(m) ? 1 : 0}`;
   m.onBeforeCompile = (shader) => {
+    shader.uniforms.citySigns = { value: signAtlas() };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nvarying vec3 vCityPos;\n${FACADE_VERTEX_DECL}`)
       .replace("#include <project_vertex>", `#include <project_vertex>\nvCityPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n${FACADE_VERTEX}`);

@@ -104,7 +104,7 @@ interface Manifest {
   tilesets: { crs: string; sources: { uris: string[]; affineTransform: { translateX: number; translateY: number; scaleX: number; scaleY: number }; dimensions: { width: number; height: number } }[] }[];
 }
 
-async function retry<T>(f: () => Promise<T>, tries = 4): Promise<T> {
+export async function retry<T>(f: () => Promise<T>, tries = 4): Promise<T> {
   for (let k = 1; ; k++) {
     try {
       return await f();

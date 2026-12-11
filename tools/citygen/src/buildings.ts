@@ -8,6 +8,7 @@ import type { RawData } from "./fetch.ts";
 import type { Landmark } from "./areas.ts";
 import type { Projection, XY } from "./geo.ts";
 import type { RoadEdge } from "./roads/network.ts";
+import { LandCover, landcoverSampler } from "./fetch-landcover.ts";
 import { area, clipToRect, difference, intersect, type Polygon, pointInRing, type Region, regionFromRings, type Ring, toPolygons, triangulate, union } from "./geom/poly.ts";
 import { rings as osmRings } from "./landcover.ts";
 import { type TileSink, toGame } from "./mesh.ts";
@@ -25,7 +26,11 @@ export interface Footprint {
   tags?: Record<string, string>;
   /** Temples, mosques, churches, gurdwaras: plain walls, never shopfronts or signs. */
   worship: boolean;
-  /** OSM or Overture says there is a shop, bank, café or office here: shopfronts on any street. */
+  /**
+   * Ground-floor shops on every street it faces: OSM or Overture say there is a shop, bank, café
+   * or office here, or it is a building of two storeys or more on built-up land (WorldCover), as
+   * most of Nagpur's bazaar streets are (SHOP_SHARE of them).
+   */
   commercial: boolean;
 }
 
@@ -37,6 +42,9 @@ const COMMERCIAL_BUILDING = new Set(["commercial", "retail", "shop", "kiosk", "o
 const COMMERCIAL_AMENITY = new Set(["restaurant", "cafe", "fast_food", "bank", "pharmacy", "bar", "ice_cream", "marketplace", "clinic"]);
 /** A shop-like OSM point counts for buildings it is inside or this close to. */
 const POI_REACH_M = 10;
+/** Share of 2+ storey buildings on built-up land that get ground-floor shops. */
+const SHOP_SHARE = 0.6;
+const SHOP_MIN_HEIGHT_M = 5;
 const isCommercial = (tags: Record<string, string> | undefined, overtureClass?: string) =>
   COMMERCIAL_BUILDING.has(tags?.building ?? "") || COMMERCIAL_BUILDING.has(overtureClass ?? "") || !!tags?.shop;
 const isPoi = (t: Record<string, string>) => !!t.shop || !!t.craft || !!t.office || COMMERCIAL_AMENITY.has(t.amenity ?? "");
@@ -236,6 +244,10 @@ export function collectBuildings(
     if (best) best.commercial = true;
   }
 
+  // Bazaar streets: on built-up land, most buildings of two storeys or more have shops below.
+  // Runs after the heights are known (below), so it's applied at the end.
+  const builtUp = raw.landcover ? landcoverSampler(raw.landcover, proj) : undefined;
+
   // Unmeasured buildings: the median measured height within NEIGHBOUR_M, give or take a storey.
   // Only with no measured neighbours do the area rules apply.
   const centre = (f: Footprint): XY => {
@@ -266,6 +278,12 @@ export function collectBuildings(
   }
   for (const f of footprints) {
     f.height = Math.min(100, Math.max(3, f.height));
+    const smallHome = ["house", "hut", "shed", "garage", "garages", "roof"].includes(f.tags?.building ?? "");
+    if (builtUp && !f.worship && !smallHome && f.height >= SHOP_MIN_HEIGHT_M && hash01(f.seed + 29) < SHOP_SHARE) {
+      const r = f.polys[0].outer;
+      const c: XY = [r.reduce((a, p) => a + p[0], 0) / r.length, r.reduce((a, p) => a + p[1], 0) / r.length];
+      if (builtUp(c) === LandCover.built) f.commercial = true;
+    }
     stats.buildings++;
     if (f.commercial) stats.commercial++;
     if (f.heightSource === "osm") stats.heightFromOsm++;
@@ -377,21 +395,24 @@ export function emitBuildings(sink: TileSink, terrain: Terrain, footprints: Foot
           if (len < 1e-3) continue;
           // Walls too short for a window get none (bays 0).
           const bays = len < 2.2 ? 0 : Math.max(1, Math.round(len / BAY_M));
+          // Outward normal: the side of the wall that isn't building.
+          const mid: XY = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+          const right: XY = [(q[1] - p[1]) / len, -(q[0] - p[0]) / len];
+          const probe: XY = [mid[0] + right[0] * 0.2, mid[1] + right[1] * 0.2];
+          const rightIsOutside = !(pointInRing(probe, poly.outer) && !poly.holes.some((h) => pointInRing(probe, h)));
+          const n: XY = rightIsOutside ? right : [-right[0], -right[1]];
           let kind: number = f.worship ? FacadeKind.worship : FacadeKind.plain;
-          if (kind === FacadeKind.plain && !smallHome && r === poly.outer && len >= 3) {
-            const mid: XY = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-            let n: XY = [(q[1] - p[1]) / len, -(q[0] - p[0]) / len];
-            if (pointInRing([mid[0] + n[0] * 0.2, mid[1] + n[1] * 0.2], poly.outer)) n = [-n[0], -n[1]];
-            if ((f.commercial ? facesAnyStreet : facesShopStreet)(mid, n)) {
-              kind = FacadeKind.shop;
-              shopWalls++;
-            }
+          if (kind === FacadeKind.plain && !smallHome && r === poly.outer && len >= 3 && (f.commercial ? facesAnyStreet : facesShopStreet)(mid, n)) {
+            kind = FacadeKind.shop;
+            shopWalls++;
           }
+          // Bays count left to right as seen from outside, so sign text never reads mirrored.
+          const [up, uq] = rightIsOutside ? [0, bays] : [bays, 0];
           const fac = (u: number, y: number): [number, number, number, number] => [u / 256, Math.max(0, (y - ground) / (f.height / storeys)) / 64, seed, kind / 4];
-          const v0 = b.vertex(...toGame(p[0], p[1], base), color, fac(0, base));
-          const v1 = b.vertex(...toGame(q[0], q[1], base), color, fac(bays, base));
-          const v2 = b.vertex(...toGame(q[0], q[1], top), color, fac(bays, top));
-          const v3 = b.vertex(...toGame(p[0], p[1], top), color, fac(0, top));
+          const v0 = b.vertex(...toGame(p[0], p[1], base), color, fac(up, base));
+          const v1 = b.vertex(...toGame(q[0], q[1], base), color, fac(uq, base));
+          const v2 = b.vertex(...toGame(q[0], q[1], top), color, fac(uq, top));
+          const v3 = b.vertex(...toGame(p[0], p[1], top), color, fac(up, top));
           b.tri(v0, v1, v2);
           b.tri(v0, v2, v3);
         }

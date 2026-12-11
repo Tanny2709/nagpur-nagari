@@ -73,7 +73,7 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
   const { footprints, stats: buildingStats } = collectBuildings(raw, area.proj, net.osmPos, cover.ways, regions.paved, area.landmarks);
   const { buildings, shopWalls } = emitBuildings(sink, terrain, footprints, net.edges);
 
-  const props = placeProps(net, regions, footprints, cover, area.rect, area.landmarks);
+  const props = placeProps(net, regions, footprints, cover, area.rect, area.landmarks, raw.landcover && { ...raw.landcover, proj: area.proj });
   const graph = buildLaneGraph(net, terrain);
   const outDir = join(OUT_ROOT, area.id);
   const T = area.tileSizeM;
@@ -120,6 +120,7 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
             "Building heights: Google Open Buildings 2.5D Temporal (CC BY 4.0)",
           ]
         : []),
+      ...(raw.landcover ? ["Land cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0)"] : []),
       // TODO-VERIFY: exact Copernicus attribution wording (plan TODO-VERIFY 8).
       "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved",
     ],
