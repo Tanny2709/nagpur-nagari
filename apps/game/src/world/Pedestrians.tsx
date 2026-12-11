@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
 import { Color, InstancedBufferAttribute, InstancedMesh, Object3D, Vector3 } from "three";
 import { mulberry32 } from "../game/math";
-import { playerPose } from "../game/LocalPlayer";
+import { playerPose } from "../player/LocalPlayer";
 import { LOWERS, PEOPLE_MODELS, peopleMaterial, TOPS } from "./peopleModels";
 import { street } from "./streetState";
 import type { RoadGraph } from "./trafficSim";
@@ -75,6 +75,12 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
   );
   useEffect(() => () => material.dispose(), [material]);
   useEffect(() => () => void (street.blockers.length = 0), []);
+  useEffect(() => {
+    street.walkers = sim;
+    return () => {
+      if (street.walkers === sim) street.walkers = undefined;
+    };
+  }, [sim]);
 
   useFrame(({ camera }, dt) => {
     if (!sim || !crowd) return;

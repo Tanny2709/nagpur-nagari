@@ -1,7 +1,27 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { input } from "../input";
+import { playerPose } from "../player/LocalPlayer";
 import { BUDGETS, PEOPLE_COUNT, TRAFFIC_COUNT } from "../debug";
 import { QUALITY } from "../quality";
 import { useGame } from "../store";
+
+/** Where the player is, what their body is doing, and whether a gamepad is in (4 times a second). */
+function PlayerRow() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 250);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <tr>
+      <td>player</td>
+      <td colSpan={2}>
+        <span data-testid="dbg-pos">{`${playerPose.x.toFixed(1)}, ${playerPose.z.toFixed(1)}`}</span> · <span data-testid="dbg-anim">{playerPose.anim}</span>
+        {input.pad.connected ? " · pad" : ""}
+      </td>
+    </tr>
+  );
+}
 
 /** F3 / ?debug: renderer numbers against the Medium budgets. */
 export function DebugPanel() {
@@ -42,6 +62,7 @@ export function DebugPanel() {
           {row("tiles", "dbg-tiles", city?.loaded)}
           {row("vehicles", "dbg-vehicles", TRAFFIC_COUNT ?? QUALITY[quality].traffic)}
           {row("people", "dbg-people", PEOPLE_COUNT ?? QUALITY[quality].people)}
+          <PlayerRow />
         </tbody>
       </table>
     </div>

@@ -6,7 +6,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
 import { Color, InstancedMesh, Object3D, Vector3 } from "three";
 import { mulberry32 } from "../game/math";
-import { playerPose } from "../game/LocalPlayer";
+import { playerPose } from "../player/LocalPlayer";
 import { KIND_ORDER, type Observer, type RoadGraph, TrafficSim, type VehicleKind } from "./trafficSim";
 import { HORN_RANGE_M, Horns } from "./horns";
 import { useGame } from "../store";
@@ -95,7 +95,9 @@ export function Traffic({ area, count }: { area: string; count: number }) {
     horns.listen(camera.position.x, camera.position.y, camera.position.z, forward.x, forward.y, forward.z);
     for (const h of sim.honks) {
       sim.pose(h.vehicle, pose);
-      if (Math.hypot(pose.x - camera.position.x, pose.z - camera.position.z) < HORN_RANGE_M) horns.play(h.kind, h.beeps, h.long, pose.x, pose.y, pose.z);
+      if (Math.hypot(pose.x - camera.position.x, pose.z - camera.position.z) >= HORN_RANGE_M) continue;
+      horns.play(h.kind, h.beeps, h.long, pose.x, pose.y, pose.z);
+      street.lastHonk = { x: pose.x, y: pose.y + 1, z: pose.z, at: performance.now() };
     }
     for (let i = 0; i < sim.vehicles.length; i++) {
       sim.pose(i, pose);

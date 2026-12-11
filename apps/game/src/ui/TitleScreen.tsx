@@ -93,8 +93,12 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       </label>
       <p className="hint">Ultra and automatic detection arrive in M8.</p>
       <p className="hint">
-        Controls: WASD or arrows to move, Shift to run, Space to jump, E to get on or off the scooter, drag to look
-        around.
+        Keyboard and mouse: WASD or arrows to move, Shift to run, Space to jump, E to get on or off the scooter, drag
+        to look around, wheel to zoom.
+      </p>
+      <p className="hint">
+        Gamepad: left stick to move, right stick to look, A to jump, B to run, Y to get on or off, RT and LT for
+        throttle and brake, LB and RB to zoom. Touch: the stick and buttons, drag to look, pinch to zoom.
       </p>
     </Panel>
   );

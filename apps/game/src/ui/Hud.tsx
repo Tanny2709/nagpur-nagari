@@ -1,5 +1,6 @@
 import { GAME_NAME, OSM_CREDIT } from "../config";
 import { useEffect, useState } from "react";
+import { input } from "../input";
 import { quitToTitle, useGame } from "../store";
 import { dayClock, formatClock } from "../world/sky";
 
@@ -8,6 +9,7 @@ export function Hud() {
   const mode = useGame((s) => s.mode);
   const nearScooter = useGame((s) => s.nearScooter);
   const city = useGame((s) => s.city);
+  const pad = useGamepad();
   return (
     <div className="hud">
       <div className="topbar">
@@ -19,7 +21,7 @@ export function Hud() {
 
       {(nearScooter || mode === "scooter") && (
         <div className="prompt" data-testid="ride-prompt">
-          {mode === "scooter" ? "E / 🛵 to get off" : "E / 🛵 to ride your scooter"}
+          {`${pad ? "Y" : "E / 🛵"} ${mode === "scooter" ? "to get off" : "to ride your scooter"}`}
         </div>
       )}
 
@@ -37,6 +39,16 @@ export function Hud() {
       <div className="credit">{OSM_CREDIT}</div>
     </div>
   );
+}
+
+/** True while a gamepad is in use (prompts then name its buttons). Checked twice a second. */
+function useGamepad() {
+  const [pad, setPad] = useState(input.pad.connected);
+  useEffect(() => {
+    const id = setInterval(() => setPad(input.pad.connected), 500);
+    return () => clearInterval(id);
+  }, []);
+  return pad;
 }
 
 /** The in-game time, refreshed twice a (real) second. */

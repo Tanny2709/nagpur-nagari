@@ -1,41 +1,8 @@
 // Placeholder low-poly models. Swap for glTF (meshopt + KTX2) from Blender once art is ready.
-// Convention: group origin is the physics body centre; feet are at y = FEET_Y.
+// Convention: group origin is the physics body centre; feet are at y = FEET_Y. The player's
+// body is in player/rig.ts.
 
 export const FEET_Y = -0.85;
-
-export function Avatar({ color, seated = false }: { color: string; seated?: boolean }) {
-  const legY = FEET_Y + 0.42;
-  return (
-    <group position={[0, seated ? 0.15 : 0, 0]}>
-      {!seated && (
-        <>
-          <mesh position={[-0.12, legY, 0]}>
-            <boxGeometry args={[0.16, 0.84, 0.18]} />
-            <meshStandardMaterial color="#2f3640" />
-          </mesh>
-          <mesh position={[0.12, legY, 0]}>
-            <boxGeometry args={[0.16, 0.84, 0.18]} />
-            <meshStandardMaterial color="#2f3640" />
-          </mesh>
-        </>
-      )}
-      {/* kurta / shirt */}
-      <mesh position={[0, FEET_Y + 1.15, 0]}>
-        <boxGeometry args={[0.5, 0.65, 0.28]} />
-        <meshStandardMaterial color={color} />
-      </mesh>
-      <mesh position={[0, FEET_Y + 1.62, 0]}>
-        <sphereGeometry args={[0.17, 16, 12]} />
-        <meshStandardMaterial color="#b07a4f" />
-      </mesh>
-      {/* hair, also marks which way is the face (+z) */}
-      <mesh position={[0, FEET_Y + 1.7, -0.04]}>
-        <sphereGeometry args={[0.17, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color="#1e1a17" />
-      </mesh>
-    </group>
-  );
-}
 
 export function Scooter({ color = "#d9381e" }: { color?: string }) {
   const wheelY = FEET_Y + 0.25;

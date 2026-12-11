@@ -14,7 +14,7 @@ import { Props } from "../world/Props";
 import { setSurfaceDetail } from "../world/materials";
 import { World } from "../world/World";
 import { ChaiTapri, ZeroMile } from "./landmarks";
-import { LocalPlayer } from "./LocalPlayer";
+import { LocalPlayer } from "../player/LocalPlayer";
 
 export function Game() {
   const quality = useGame((s) => s.settings.quality);

@@ -1,6 +1,14 @@
 // What the street simulations share each frame: the traffic (for walkers judging a gap or a
-// light) and everyone on a crossing (for vehicles to brake for).
+// light), everyone on a crossing (for vehicles to brake for), and for the player to glance at,
+// the walkers and the last horn.
 
 import type { TrafficSim } from "./trafficSim";
+import type { WalkSim } from "./walkSim";
 
-export const street: { traffic?: TrafficSim; blockers: number[] } = { blockers: [] };
+export const street: {
+  traffic?: TrafficSim;
+  walkers?: WalkSim;
+  blockers: number[];
+  /** Where and when (performance.now() ms) the last horn within earshot sounded. */
+  lastHonk?: { x: number; y: number; z: number; at: number };
+} = { blockers: [] };
