@@ -8,7 +8,7 @@
 //   jump / fall --touches down--> land (a crouch scaled by how hard) --> locomotion
 //   any --gets on the scooter--> ride --gets off--> locomotion
 
-import { blend, fall, gait, idle, jump, land, newPose, type Pose, ride } from "./pose";
+import { blend, drive, fall, gait, idle, jump, land, newPose, type Pose, ride } from "./pose";
 
 export type AnimState = "locomotion" | "jump" | "fall" | "land" | "ride";
 
@@ -23,6 +23,10 @@ export interface AnimInput {
   steer: number;
   /** True on the frame a jump starts: the jump shows at once, not a frame later. */
   jumped?: boolean;
+  /** Seated how: astride (two-wheelers) or in a seat (cars, autos). */
+  seat?: "ride" | "drive";
+  /** Astride and stopped: 0..1 how far the foot is down. */
+  footDown?: number;
 }
 
 /** Speeds (m/s) where the gait moves from standing to walking, and from walking to running. */
@@ -77,7 +81,8 @@ export class Animator {
     const target = this.target;
     switch (this.state) {
       case "ride":
-        ride(target, inp.steer, this.time);
+        if (inp.seat === "drive") drive(target, inp.steer, this.time);
+        else ride(target, inp.steer, this.time, inp.footDown ?? 0);
         break;
       case "jump":
         jump(target);

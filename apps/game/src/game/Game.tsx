@@ -1,6 +1,8 @@
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Physics } from "@react-three/rapier";
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Vector3 } from "three";
+import { listen, setSoundOn } from "../world/audio";
 import { bindCameraDrag } from "../input";
 import { CITY_AREA } from "../config";
 import { PEOPLE_COUNT, TRAFFIC_COUNT } from "../debug";
@@ -15,6 +17,7 @@ import { setSurfaceDetail } from "../world/materials";
 import { World } from "../world/World";
 import { ChaiTapri, ZeroMile } from "./landmarks";
 import { LocalPlayer } from "../player/LocalPlayer";
+import { ParkedVehicles } from "../vehicles/ParkedVehicles";
 
 export function Game() {
   const quality = useGame((s) => s.settings.quality);
@@ -22,6 +25,8 @@ export function Game() {
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => (wrap.current ? bindCameraDrag(wrap.current) : undefined), []);
   useEffect(() => setSurfaceDetail(quality), [quality]);
+  const sound = useGame((s) => s.settings.sound);
+  useEffect(() => setSoundOn(sound), [sound]);
 
   return (
     <div ref={wrap} className="game">
@@ -42,15 +47,27 @@ export function Game() {
               <ChaiTapri position={[0, 0, 0]} />
             </OnGround>
             <Props area={CITY_AREA} quality={quality} />
+            <ParkedVehicles area={CITY_AREA} />
             <LocalPlayer />
           </Physics>
           {cityReady && (TRAFFIC_COUNT ?? QUALITY[quality].traffic) > 0 && <Traffic area={CITY_AREA} count={TRAFFIC_COUNT ?? QUALITY[quality].traffic} />}
           {cityReady && (PEOPLE_COUNT ?? QUALITY[quality].people) > 0 && <Pedestrians area={CITY_AREA} count={PEOPLE_COUNT ?? QUALITY[quality].people} />}
         </Suspense>
         <FpsMeter />
+        <Listener />
       </Canvas>
     </div>
   );
+}
+
+/** Keeps the sound listener at the camera. */
+function Listener() {
+  const forward = useMemo(() => new Vector3(), []);
+  useFrame(({ camera }) => {
+    camera.getWorldDirection(forward);
+    listen(camera.position.x, camera.position.y, camera.position.z, forward.x, forward.y, forward.z);
+  });
+  return null;
 }
 
 /**

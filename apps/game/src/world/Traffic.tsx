@@ -21,9 +21,6 @@ export function Traffic({ area, count }: { area: string; count: number }) {
   const obs = useMemo<Observer>(() => ({ x: 0, z: 0, fx: 0, fz: -1, obstacle: { radius: 0.6 } }), []);
   const forward = useMemo(() => new Vector3(), []);
   const horns = useMemo(() => new Horns(), []);
-  const sound = useGame((s) => s.settings.sound);
-  useEffect(() => void (horns.enabled = sound), [horns, sound]);
-  useEffect(() => () => horns.dispose(), [horns]);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,11 +85,12 @@ export function Traffic({ area, count }: { area: string; count: number }) {
       obs.x = playerPose.x;
       obs.z = playerPose.z;
     }
-    obs.obstacle = playerPose.ready ? obs.obstacle ?? { radius: 0.6 } : undefined;
+    // As wide as what the player is on (on foot, a scooter, a car).
+    if (playerPose.ready) (obs.obstacle ??= { radius: 0.6 }).radius = playerPose.radius;
+    else obs.obstacle = undefined;
     obs.blockers = street.blockers;
     street.traffic = sim;
     sim.step(Math.min(dt, 0.1), obs);
-    horns.listen(camera.position.x, camera.position.y, camera.position.z, forward.x, forward.y, forward.z);
     for (const h of sim.honks) {
       sim.pose(h.vehicle, pose);
       if (Math.hypot(pose.x - camera.position.x, pose.z - camera.position.z) >= HORN_RANGE_M) continue;

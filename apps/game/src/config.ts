@@ -12,16 +12,22 @@ export const CITY_AREA = "m1";
  * from roadgraph.json). heading: 0 = +z (south), PI = -z (north).
  */
 export const SPAWN = { x: 5.4, y: 3, z: 14 } as const;
-export const SCOOTER_PARK = { x: 7.6, z: 14, heading: Math.PI - (9 * Math.PI) / 180 } as const;
+export const SCOOTER_PARK = { x: 7.0, z: 14, heading: Math.PI - (9 * Math.PI) / 180 } as const;
 
 /** Top speeds in metres per second. */
 export const SPEED = {
   walk: 3.2,
   run: 6.5,
-  scooter: 16, // ~58 km/h
 } as const;
 
-export type MoveMode = "walk" | "scooter";
+export type MoveMode = "walk" | "drive";
+
+/** A vehicle named in prompts: "ride the scooter", "drive the car". */
+export interface VehicleLabel {
+  verb: "ride" | "drive";
+  noun: string;
+  own?: boolean;
+}
 
 export const OSM_CREDIT = "Map data © OpenStreetMap contributors";
 

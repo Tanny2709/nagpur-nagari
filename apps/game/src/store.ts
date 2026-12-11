@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { MoveMode } from "./config";
+import type { MoveMode, VehicleLabel } from "./config";
 import { DEBUG_AT_START, type RenderStats } from "./debug";
 import { defaultSettings, newGame, type SaveGame, type SaveStore, type Settings } from "./save";
 
@@ -14,7 +14,9 @@ interface GameStore {
   game?: SaveGame | null;
   settings: Settings;
   mode: MoveMode;
-  nearScooter: boolean;
+  /** The vehicle within reach on foot, or the one being driven. */
+  near?: VehicleLabel;
+  vehicle?: VehicleLabel;
   fps: number;
   /** Performance panel (F3 or ?debug). */
   debug: boolean;
@@ -28,7 +30,6 @@ export const useGame = create<GameStore>(() => ({
   panel: "none",
   settings: defaultSettings(),
   mode: "walk",
-  nearScooter: false,
   fps: 0,
   debug: DEBUG_AT_START,
 }));
@@ -41,7 +42,7 @@ export async function startGame(fresh: boolean) {
     await saves?.deleteGame();
   }
   await saves?.saveGame(next);
-  useGame.setState({ game: next, phase: "playing", panel: "none", mode: "walk", nearScooter: false, city: undefined });
+  useGame.setState({ game: next, phase: "playing", panel: "none", mode: "walk", near: undefined, vehicle: undefined, city: undefined });
 }
 
 export async function quitToTitle() {

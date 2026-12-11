@@ -13,20 +13,20 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { VehicleKind } from "./trafficSim";
 import { nightUniform } from "./sky";
 
-const FIXED = 0;
-const LAMP = 0.33;
-const ALT = 0.66;
-const PAINT = 1;
+export const FIXED = 0;
+export const LAMP = 0.33;
+export const ALT = 0.66;
+export const PAINT = 1;
 
-const TYRE = "#1c1c1c";
-const GLASS = "#25303a";
+export const TYRE = "#1c1c1c";
+export const GLASS = "#25303a";
 const SKIN = "#8d5a3b";
-const DARK = "#2a2a2e";
-const HEAD = "#fff3c4";
-const TAIL = "#c0201a";
+export const DARK = "#2a2a2e";
+export const HEAD = "#fff3c4";
+export const TAIL = "#c0201a";
 const c = new Color();
 
-function paint(g: BufferGeometry, hex: string, mask: number): BufferGeometry {
+export function paint(g: BufferGeometry, hex: string, mask: number): BufferGeometry {
   c.set(hex);
   const n = g.attributes.position.count;
   const col = new Float32Array(n * 4);
@@ -36,11 +36,11 @@ function paint(g: BufferGeometry, hex: string, mask: number): BufferGeometry {
 }
 
 /** Box of width w (x), height h (y) and length l (z), its base at height y. */
-const box = (w: number, h: number, l: number, x: number, y: number, z: number, hex: string, mask = FIXED) =>
+export const box = (w: number, h: number, l: number, x: number, y: number, z: number, hex: string, mask = FIXED) =>
   paint(new BoxGeometry(w, h, l).translate(x, y + h / 2, z), hex, mask);
 
 /** Wheel of radius r and width t, axle across the vehicle at (x, r, z). */
-const wheel = (r: number, t: number, x: number, z: number) => paint(new CylinderGeometry(r, r, t, 10).rotateZ(Math.PI / 2).translate(x, r, z), TYRE, FIXED);
+export const wheel = (r: number, t: number, x: number, z: number) => paint(new CylinderGeometry(r, r, t, 10).rotateZ(Math.PI / 2).translate(x, r, z), TYRE, FIXED);
 
 function rider(z: number, seatY: number, shirt = ALT): BufferGeometry[] {
   return [

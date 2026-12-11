@@ -4,11 +4,10 @@
 
 import { BoxGeometry, type BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Color } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { FEET_Y } from "../game/models";
 import { ANKLE, HIP_HEIGHT, HIP_SPREAD, J, type Pose, SHIN, THIGH } from "./pose";
 
-/** Hip joints sit here on the scooter's seat, relative to the body origin. */
-export const SEAT = { y: FEET_Y + 0.9, z: -0.2 };
+/** The body's origin is the physics capsule's centre; the feet stand this far below it. */
+export const FEET_Y = -0.85;
 
 const UPPER_ARM = 0.3;
 const FOREARM = 0.27;
@@ -94,9 +93,10 @@ export class Rig {
     }
   }
 
-  /** Sets every joint from the pose. `riding` sits the hips on the scooter's seat. */
-  apply(p: Pose, riding: boolean) {
-    this.hips.position.set(0, (riding ? SEAT.y : FEET_Y + HIP_HEIGHT) + p[J.pelvisY], riding ? SEAT.z : 0);
+  /** Sets every joint from the pose. A seat (hip joints' place above the ground) sits the hips there. */
+  apply(p: Pose, seat?: { x: number; y: number; z: number }) {
+    if (seat) this.hips.position.set(seat.x, FEET_Y + seat.y + p[J.pelvisY], seat.z);
+    else this.hips.position.set(0, FEET_Y + HIP_HEIGHT + p[J.pelvisY], 0);
     this.spine.rotation.set(p[J.spinePitch], p[J.spineYaw], -p[J.spineRoll], "YXZ");
     this.neck.rotation.set(p[J.neckPitch], p[J.neckYaw], 0, "YXZ");
     const legs = [

@@ -29,6 +29,11 @@ const VENDOR_SPACING_M = 7;
 const VENDOR_SHOP_REACH_M = 25;
 /** Clear of junction mouths and crossings. */
 const VENDOR_JUNCTION_CLEAR_M = 10;
+/** Parked vehicles line these, off the carriageway: on the shoulder or a shop's forecourt. */
+const PARK_STREETS = new Set(["secondary", "tertiary", "unclassified", "residential", "living_street"]);
+const PARK_JUNCTION_CLEAR_M = 14;
+/** Half-sizes (length, width) of what's parked, with a little room round each. */
+const PARKED_HALF: Record<number, [number, number]> = { 0: [2.2, 0.95], 1: [1.45, 0.75], 2: [1.05, 0.4], 3: [1.0, 0.4] };
 const POLE_SPACING_M = 35;
 /** Poles further apart than this (a gap where one couldn't stand) get no wire between them. */
 const WIRE_MAX_M = 75;
@@ -108,6 +113,11 @@ export interface Props {
   wires: number[];
   /** Flat [x, z, heading, kind] per street vendor: heading turns the cart's front (-z) to the road; kind 0 fruit cart, 1 chai and snacks, 2 pani puri, 3 vegetables on a sheet. */
   vendors: number[];
+  /**
+   * Flat [x, z, heading, kind] per parked vehicle: heading turns the model's front (-z) the way
+   * it points; kind 0 car, 1 auto, 2 motorbike, 3 scooter. The player can take any of them.
+   */
+  parked: number[];
   /** Rooftop water tanks and stair rooms (buildings.ts RoofProps). */
   tanks?: number[];
   stairs?: number[];
@@ -306,6 +316,68 @@ export function placeProps(
     }
   }
 
+  // --- parked vehicles: cars and autos along the shoulder, rows of two-wheelers outside shops ---
+  const parked: number[] = [];
+  const parkedAt: XY[] = [];
+  /** Whether a vehicle of half-size (hl, hw) centred at c, pointing along dir, is on open ground. */
+  const fits = (c: XY, dir: XY, hl: number, hw: number) => {
+    for (let a = -hl; a <= hl + 1e-6; a += hl / Math.max(1, Math.round(hl / 0.7)))
+      for (const b of [-hw, 0, hw]) {
+        const q: XY = [c[0] + dir[0] * a - dir[1] * b, c[1] + dir[1] * a + dir[0] * b];
+        if (!inside(q) || !mask.clear(q[0], q[1], 0.3, PAVED | ROAD | WATER | RESERVED | BUILT)) return false;
+      }
+    return true;
+  };
+  const taken = (p: XY, r: number) =>
+    parkedAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r) ||
+    vendorAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r + 1.5) ||
+    lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.5) ||
+    poleAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1.5) ||
+    junctions.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < PARK_JUNCTION_CLEAR_M);
+  const addParked = (c: XY, facing: XY, kind: number) => {
+    parkedAt.push(c);
+    parked.push(r2(c[0]), r2(-c[1]), r2(Math.atan2(-facing[0], facing[1])), kind);
+  };
+  let pseed = 31;
+  for (const e of net.edges) {
+    if (!e.p.drivable || !PARK_STREETS.has(e.p.highway) || isRaised(e)) continue;
+    for (const { p, dir } of along(e.pts, 11, 7)) {
+      const left: XY = [-dir[1], dir[0]];
+      for (const side of [1, -1]) {
+        pseed++;
+        const edge = e.p.width / 2 + (side > 0 ? e.p.footLeft : e.p.footRight);
+        const out: XY = [left[0] * side, left[1] * side];
+        const kerb: XY = [p[0] + out[0] * (e.p.width / 2), p[1] + out[1] * (e.p.width / 2)];
+        const shops = nearShops(kerb);
+        const r = rand(pseed, 3, 13);
+        if (shops && r < 0.4) {
+          // A row of two-wheelers, nose in towards the shop, slightly angled.
+          const n = 2 + Math.floor(rand(pseed, 4, 13) * 4);
+          const tilt = 0.45;
+          const nose: XY = [out[0] * Math.cos(tilt) + dir[0] * Math.sin(tilt), out[1] * Math.cos(tilt) + dir[1] * Math.sin(tilt)];
+          for (let k = 0; k < n; k++) {
+            const along = (k - (n - 1) / 2) * 0.9;
+            const c: XY = [p[0] + out[0] * (edge + 1.1) + dir[0] * along, p[1] + out[1] * (edge + 1.1) + dir[1] * along];
+            const kind = rand(pseed, 10 + k, 13) < 0.55 ? 3 : 2;
+            const [hl, hw] = PARKED_HALF[kind];
+            if (taken(c, 0.8) || !fits(c, nose, hl, hw)) continue;
+            addParked(c, nose, kind);
+          }
+          continue;
+        }
+        if (r > (shops ? 0.65 : 0.3)) continue;
+        // A car or an auto, parallel to the street, facing the way traffic goes on this side (LHT:
+        // the left side runs along the edge's direction).
+        const kind = rand(pseed, 5, 13) < (shops ? 0.4 : 0.15) ? 1 : 0;
+        const [hl, hw] = PARKED_HALF[kind];
+        const c: XY = [p[0] + out[0] * (edge + hw + 0.35), p[1] + out[1] * (edge + hw + 0.35)];
+        const facing: XY = side > 0 ? dir : [-dir[0], -dir[1]];
+        if (taken(c, hl + 2.5) || !fits(c, facing, hl, hw)) continue;
+        addParked(c, facing, kind);
+      }
+    }
+  }
+
   // --- trees ---
   const trees: number[] = [];
   const treeAt: XY[] = [];
@@ -317,7 +389,8 @@ export function placeProps(
     return (
       lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3) ||
       poleAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3) ||
-      vendorAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)
+      vendorAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3) ||
+      parkedAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)
     );
   };
   const addTree = (p: XY, seed: number) => {
@@ -367,7 +440,7 @@ export function placeProps(
         addTree(p, i * 7919 + j * 104729 + salt);
       }
   }
-  return { trees: dropTreesOnPaving(trees, union(regions.paved, regions.median)), lamps, poles, wires, vendors };
+  return { trees: dropTreesOnPaving(trees, union(regions.paved, regions.median)), lamps, poles, wires, vendors, parked };
 }
 
 /** Half-side of the square around each trunk that must stay off paving (the m1 test checks it). */

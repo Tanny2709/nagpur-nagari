@@ -1,13 +1,15 @@
 import { GAME_NAME, OSM_CREDIT } from "../config";
 import { useEffect, useState } from "react";
 import { input } from "../input";
+import { playerPose } from "../player/LocalPlayer";
 import { quitToTitle, useGame } from "../store";
 import { dayClock, formatClock } from "../world/sky";
 
 export function Hud() {
   const fps = useGame((s) => s.fps);
   const mode = useGame((s) => s.mode);
-  const nearScooter = useGame((s) => s.nearScooter);
+  const near = useGame((s) => s.near);
+  const vehicle = useGame((s) => s.vehicle);
   const city = useGame((s) => s.city);
   const pad = useGamepad();
   return (
@@ -19,11 +21,14 @@ export function Hud() {
         </button>
       </div>
 
-      {(nearScooter || mode === "scooter") && (
+      {(near || (mode === "drive" && vehicle)) && (
         <div className="prompt" data-testid="ride-prompt">
-          {`${pad ? "Y" : "E / 🛵"} ${mode === "scooter" ? "to get off" : "to ride your scooter"}`}
+          {`${pad ? "Y" : "E / 🛵"} ${
+            mode === "drive" && vehicle ? (vehicle.verb === "ride" ? "to get off" : "to get out") : `to ${near!.verb} ${near!.own ? "your" : "the"} ${near!.noun}`
+          }`}
         </div>
       )}
+      {mode === "drive" && <Speedo />}
 
       {city?.status === "loading" && (
         <div className="prompt" role="status">
@@ -37,6 +42,20 @@ export function Hud() {
       )}
 
       <div className="credit">{OSM_CREDIT}</div>
+    </div>
+  );
+}
+
+/** km/h and gear while driving, read from the player five times a second. */
+function Speedo() {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    const id = setInterval(() => setText(`${Math.round(Math.abs(playerPose.speed) * 3.6)} km/h${playerPose.gear ? ` · ${playerPose.gear}` : ""}`), 200);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="speedo" data-testid="speedo">
+      {text}
     </div>
   );
 }

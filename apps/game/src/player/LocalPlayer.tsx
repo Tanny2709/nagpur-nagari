@@ -1,44 +1,48 @@
-// The player: a physics capsule that walks, runs, jumps and rides the scooter; the animated body
-// on it (animator.ts → foot IK and look-at in ik.ts → rig.ts); and the spring-arm camera.
+// The player: a physics body that walks, runs and jumps, and gets on or in any parked vehicle
+// (vehicles/) and drives it; the animated body on it (animator.ts → foot IK and look-at in
+// ik.ts → rig.ts); and the spring-arm camera.
+//
+// On foot the body is an upright capsule. In a vehicle it's a box raised off the ground on a
+// ball at each wheel, so it rolls up kerbs and can't push its nose through walls. Either way
+// the body turns with the heading and its centre sits BODY_UP above the ground.
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { CapsuleCollider, RigidBody, type RapierRigidBody, useRapier } from "@react-three/rapier";
+import { BallCollider, CapsuleCollider, CuboidCollider, RigidBody, type RapierRigidBody, useRapier } from "@react-three/rapier";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Group, PerspectiveCamera } from "three";
-import { SCOOTER_PARK, SPAWN, SPEED, type MoveMode } from "../config";
+import { Group, PerspectiveCamera, Quaternion, Vector3 } from "three";
+import { SPAWN, SPEED, type MoveMode } from "../config";
 import { DEBUG_AT_START, START_AT } from "../debug";
+import { lerpAngle } from "../game/math";
 import { consumeInteract, input, pollGamepad, readMove } from "../input";
 import { useGame } from "../store";
-import { cityColliders, groundAt } from "../world/ground";
+import { Dynamics } from "../vehicles/dynamics";
+import { Engine } from "../vehicles/engine";
+import { EngineSound, surfaceOf } from "../vehicles/engineSound";
+import { type ParkedVehicle, parked } from "../vehicles/parked";
+import { BODY_UP, type DriveKind, type DriveSpec, SPECS } from "../vehicles/specs";
+import { VehicleVisual } from "../vehicles/visual";
+import { cityColliders, citySurface } from "../world/ground";
 import { street } from "../world/streetState";
-import { approach, lerpAngle } from "../game/math";
-import { FEET_Y, Scooter } from "../game/models";
 import { Animator, type AnimState } from "./animator";
 import { FootIK, type FootGround, LookAt, lookAngles } from "./ik";
 import { HIP_SPREAD } from "./pose";
 import { Rig } from "./rig";
 import { recentreYaw, SpringArm } from "./springArm";
 
-const RIDE_DISTANCE_M = 2.5;
-/** Capsule centre above the feet (half-height 0.5 + radius 0.35); the scooter model shares it. */
-const BODY_CENTRE_M = -FEET_Y;
 const JUMP_SPEED = 7.5;
 /** Walking speeds up and slows down at these rates (m/s²) rather than instantly. */
 const WALK_ACCEL = 16;
 const WALK_DECEL = 22;
 const TURN_RATE = 11;
-const SCOOTER_ACCEL = 6;
-const SCOOTER_BRAKE = 14;
-const SCOOTER_REVERSE = 3;
-const SCOOTER_TURN = 1.9; // rad/s at speed
 /** On the ground when the ground is within this of the capsule's base. */
 const GROUND_SNAP_M = 0.12;
+/** Getting off is only possible below this speed (m/s). */
+const GET_OFF_BELOW = 4;
 /** Camera arm lengths (m) before zoom, and the field of view. */
 const ARM_WALK = 4.2;
 const ARM_RUN = 4.9;
-const ARM_SCOOTER = 6;
 const FOV = 60;
-/** The camera orbits this far above the capsule centre: about the shoulders. */
+/** The camera orbits this far above the body centre: about the shoulders. */
 const PIVOT_Y = 0.6;
 /** How far (m) the player notices walkers to glance at, and horns to turn to. */
 const LOOK_WALKER_M = 6;
@@ -46,45 +50,84 @@ const LOOK_HONK_M = 30;
 const LOOK_HONK_S = 1.6;
 
 const LOOK = { shirt: "#ff8c1a", trousers: "#2f3640", skin: "#b07a4f", hair: "#1e1a17", shoes: "#4a3426" };
+const UP = new Vector3(0, 1, 0);
 
-/** Where the player is this frame, for the traffic and walkers to react to, and the debug panel. */
-export const playerPose = { x: 0, z: 0, ready: false, anim: "locomotion" as AnimState, ik: [0, 0, 0], grounded: true, arm: 0 };
+/** Where the player is this frame, for the traffic and walkers to react to, the HUD and the debug panel. */
+export const playerPose = {
+  x: 0,
+  z: 0,
+  ready: false,
+  anim: "locomotion" as AnimState,
+  ik: [0, 0, 0],
+  grounded: true,
+  arm: 0,
+  /** Driving: m/s along the heading, gear (0 for a CVT), what's being driven. */
+  speed: 0,
+  gear: 0,
+  vehicle: undefined as DriveKind | undefined,
+  /** How wide the player is for traffic to keep clear of (m). */
+  radius: 0.6,
+};
 // For tests and the debug tools: the player's state from the browser console.
 if (typeof window !== "undefined" && DEBUG_AT_START) (window as unknown as { nagariPlayer: typeof playerPose }).nagariPlayer = playerPose;
+
+/** A vehicle being driven, with its handling, engine and sound, and the suspension's state. */
+interface Driving {
+  from: ParkedVehicle;
+  spec: DriveSpec;
+  dyn: Dynamics;
+  engine: Engine;
+  sound: EngineSound;
+  /** The ground frame's height (world), its rate, and the road's smoothed pitch and roll. */
+  heave: number;
+  heaveRate: number;
+  groundPitch: number;
+  groundRoll: number;
+  /** 0..1, a two-wheeler rider's foot down at a standstill. */
+  footDown: number;
+}
 
 export function LocalPlayer() {
   const spawn = START_AT ?? SPAWN;
 
   const body = useRef<RapierRigidBody>(null);
   const visual = useRef<Group>(null);
-  const parked = useRef<Group>(null);
-  const [mode, setMode] = useState<MoveMode>("walk");
+  const [driving, setDriving] = useState<{ kind: DriveKind; paint: string }>();
   const rig = useMemo(() => new Rig(LOOK), []);
   useEffect(() => () => rig.dispose(), [rig]);
+  const vehicle = useMemo(() => (driving ? new VehicleVisual(driving.kind, driving.paint) : undefined), [driving]);
+  useEffect(() => () => vehicle?.dispose(), [vehicle]);
+  // The rider sits in the vehicle's chassis (leaning with a two-wheeler); on foot, in the body.
+  useEffect(() => {
+    if (vehicle) {
+      vehicle.chassis.add(rig.root);
+      rig.root.position.y = BODY_UP;
+    } else if (visual.current) {
+      visual.current.add(rig.root);
+      rig.root.position.y = 0;
+    }
+  }, [vehicle, rig]);
+
   const parts = useMemo(() => ({ animator: new Animator(), feet: new FootIK(), look: new LookAt(), arm: new SpringArm() }), []);
   const s = useRef({
     mode: "walk" as MoveMode,
     heading: START_AT?.heading ?? Math.PI, // facing north (-z)
-    speed: 0,
     // Walking velocity (m/s), eased towards what the stick asks for.
     vx: 0,
     vz: 0,
-    // Within reach of the spawn, so E works straight away. y (body-centre height) is found by
-    // a ray cast once the city has loaded.
-    parkedX: SCOOTER_PARK.x as number,
-    parkedY: Number.NaN,
-    parkedZ: SCOOTER_PARK.z as number,
-    parkedHeading: SCOOTER_PARK.heading as number,
     lastJump: 0,
-    near: false,
+    nearId: -1,
     fov: FOV,
     // What the head is turned to, re-chosen a few times a second.
     lookTarget: undefined as { x: number; y: number; z: number } | undefined,
     lookPickIn: 0,
     pinned: false,
+    drive: undefined as Driving | undefined,
   });
+  useEffect(() => () => s.current.drive?.sound.stop(), []);
   const { camera } = useThree();
   const rapierCtx = useRapier();
+  const q = useMemo(() => new Quaternion(), []);
 
   useFrame((state, rawDt) => {
     const rb = body.current;
@@ -114,49 +157,78 @@ export function LocalPlayer() {
     const down = (x: number, y: number, z: number, max: number, any = false) => {
       const ray = new rapier.Ray({ x, y, z }, { x: 0, y: -1, z: 0 });
       const hit = world.castRayAndGetNormal(ray, max, true, undefined, undefined, undefined, rb, any ? undefined : (c) => cityColliders.has(c.handle));
-      return hit ? { toi: hit.timeOfImpact, n: hit.normal } : undefined;
+      return hit ? { toi: hit.timeOfImpact, n: hit.normal, handle: hit.collider.handle } : undefined;
+    };
+    const fwdX = Math.sin(st.heading), fwdZ = Math.cos(st.heading);
+    // Left of the body (+x in its frame) is (cos h, -sin h) in the world.
+    const leftX = Math.cos(st.heading), leftZ = -Math.sin(st.heading);
+
+    // --- getting on and off ---
+    const near = st.mode === "walk" ? parked.nearest(pos.x, pos.z) : undefined;
+    if ((near?.id ?? -1) !== st.nearId) {
+      st.nearId = near?.id ?? -1;
+      useGame.setState({ near: near && { verb: SPECS[near.kind].verb, noun: SPECS[near.kind].noun, own: near.own } });
+    }
+    const getOn = (v: ParkedVehicle) => {
+      parked.take(v.id);
+      const spec = SPECS[v.kind];
+      st.drive = {
+        from: v,
+        spec,
+        dyn: new Dynamics(spec),
+        engine: new Engine(spec.engine),
+        sound: new EngineSound(spec.engine),
+        heave: v.y,
+        heaveRate: 0,
+        groundPitch: 0,
+        groundRoll: 0,
+        footDown: 1,
+      };
+      st.mode = "drive";
+      st.heading = v.heading;
+      st.vx = st.vz = 0;
+      rb.setTranslation({ x: v.x, y: v.y + BODY_UP + 0.05, z: v.z }, true);
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      input.camYaw = st.heading + Math.PI;
+      setDriving({ kind: v.kind, paint: v.paint });
+      useGame.setState({ mode: "drive", vehicle: { verb: spec.verb, noun: spec.noun, own: v.own }, near: undefined });
+      st.nearId = -1;
     };
 
-    if (Number.isNaN(st.parkedY) && useGame.getState().city?.status === "ready") {
-      const g = groundAt(rapierCtx, st.parkedX, st.parkedZ);
-      if (g !== undefined) st.parkedY = g + BODY_CENTRE_M;
-    }
+    const getOff = (d: Driving) => {
+      d.sound.stop();
+      const b = d.spec.body;
+      // Step out on the left, or the right if a wall's in the way.
+      const out = b.hx + 0.6;
+      const clear = (side: number) => {
+        const ray = new rapier.Ray({ x: pos.x, y: pos.y, z: pos.z }, { x: leftX * side, y: 0, z: leftZ * side });
+        return !world.castRay(ray, out + 0.4, true, undefined, undefined, undefined, rb);
+      };
+      const side = clear(1) || !clear(-1) ? 1 : -1;
+      parked.add({ kind: d.from.kind, x: pos.x, z: pos.z, y: pos.y - BODY_UP, heading: st.heading, paint: d.from.paint, own: d.from.own });
+      rb.setTranslation({ x: pos.x + leftX * out * side, y: pos.y + 0.05, z: pos.z + leftZ * out * side }, true);
+      rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      st.drive = undefined;
+      st.mode = "walk";
+      setDriving(undefined);
+      useGame.setState({ mode: "walk", vehicle: undefined });
+    };
 
-    // --- hop on / off the scooter ---
-    const distToScooter = Math.hypot(pos.x - st.parkedX, pos.z - st.parkedZ);
-    const near = st.mode === "walk" && distToScooter < RIDE_DISTANCE_M;
-    if (near !== st.near) {
-      st.near = near;
-      useGame.setState({ nearScooter: near });
-    }
     if (consumeInteract()) {
-      if (st.mode === "walk" && near) {
-        st.mode = "scooter";
-        st.heading = st.parkedHeading;
-        st.speed = 0;
-        rb.setTranslation({ x: st.parkedX, y: Math.max(pos.y, st.parkedY) + 0.1, z: st.parkedZ }, true);
-        input.camYaw = st.heading + Math.PI;
-      } else if (st.mode === "scooter") {
-        st.mode = "walk";
-        [st.parkedX, st.parkedY, st.parkedZ] = [pos.x, pos.y, pos.z];
-        st.parkedHeading = st.heading;
-        st.speed = st.vx = st.vz = 0;
-        // Step off to the left of the scooter.
-        rb.setTranslation({ x: pos.x + Math.cos(st.heading) * 1.1, y: pos.y, z: pos.z - Math.sin(st.heading) * 1.1 }, true);
-      }
-      setMode(st.mode);
-      useGame.setState({ mode: st.mode });
+      if (st.mode === "walk" && near && Number.isFinite(near.y)) getOn(near);
+      else if (st.drive && Math.abs(st.drive.dyn.speed) < GET_OFF_BELOW) getOff(st.drive);
     }
 
-    // On the ground: a short ray under the capsule finds it, and not just after a jump.
-    // The centre first; resting on a kerb's edge, the capsule's rim may be what touches.
-    const touching = (dx: number, dz: number, extra: number) => !!down(pos.x + dx, pos.y, pos.z + dz, BODY_CENTRE_M + GROUND_SNAP_M + extra, true);
+    // On the ground: a short ray under the body finds it, and not just after a jump. The
+    // centre first; resting on a kerb's edge, the capsule's rim may be what touches.
+    const touching = (dx: number, dz: number, extra: number) => !!down(pos.x + dx, pos.y, pos.z + dz, BODY_UP + GROUND_SNAP_M + extra, true);
     let jumped = false;
     const grounded =
       state.clock.elapsedTime - st.lastJump > 0.3 &&
       (touching(0, 0, 0) || touching(0.25, 0, 0.06) || touching(-0.25, 0, 0.06) || touching(0, 0.25, 0.06) || touching(0, -0.25, 0.06));
 
-    if (st.mode === "walk") {
+    const d = st.drive;
+    if (!d) {
       // Camera-relative movement. Camera forward on the ground is (-sin yaw, -cos yaw).
       const len = Math.hypot(move.forward, move.right);
       let wx = 0;
@@ -189,48 +261,91 @@ export function LocalPlayer() {
       if (wanted > actual + 2.5) [st.vx, st.vz] = [(st.vx / wanted) * (actual + 2.5), (st.vz / wanted) * (actual + 2.5)];
       rb.setLinvel({ x: st.vx, y: vy, z: st.vz }, true);
     } else {
-      // Arcade scooter: throttle/brake on forward axis (and the triggers), steer on right axis.
-      // If we hit a wall, bleed off speed to what the body actually achieved.
+      // Ran into something: speed bleeds off to what the body actually managed.
       const actual = Math.hypot(vel.x, vel.z);
-      if (Math.abs(st.speed) > actual + 2) st.speed = Math.sign(st.speed) * (actual + 2);
-
-      const thr = move.throttle;
-      const target = thr > 0 ? SPEED.scooter * thr : thr < 0 && st.speed <= 0.5 ? -SCOOTER_REVERSE : 0;
-      const braking = thr < 0 && st.speed > 0.5;
-      const rate = braking ? SCOOTER_BRAKE * -thr : thr === 0 ? 3 : SCOOTER_ACCEL;
-      st.speed = approach(st.speed, braking ? 0 : target, rate * dt);
-
-      const grip = Math.min(1, Math.abs(st.speed) / 4) * Math.sign(st.speed);
-      st.heading -= move.right * SCOOTER_TURN * grip * dt;
-      rb.setLinvel({ x: Math.sin(st.heading) * st.speed, y: vel.y, z: Math.cos(st.heading) * st.speed }, true);
+      if (Math.abs(d.dyn.speed) > actual + 2) d.dyn.speed = Math.sign(d.dyn.speed) * (actual + 2);
+      const throttle = move.throttle > 0 ? move.throttle * d.engine.drive : move.throttle;
+      d.dyn.step(dt, { throttle, steer: move.right });
+      d.engine.update(dt, d.dyn.speed, throttle);
+      st.heading -= d.dyn.yawRate * dt;
+      rb.setLinvel({ x: Math.sin(st.heading) * d.dyn.speed, y: vel.y, z: Math.cos(st.heading) * d.dyn.speed }, true);
     }
+    rb.setRotation(q.setFromAxisAngle(UP, st.heading), true);
 
-    // Standing still on the ground, pin the body sideways: the capsule has no friction (so it
-    // slides along walls), and gravity would otherwise creep it down any slope.
-    const still = grounded && Math.hypot(move.forward, move.right) < 0.05 && (st.mode === "walk" ? Math.hypot(st.vx, st.vz) < 0.05 : Math.abs(st.speed) < 0.05 && move.throttle === 0);
+    // Standing still on the ground, pin the body sideways: it has no friction (so it slides along
+    // walls), and gravity would otherwise creep it down any slope.
+    const still = grounded && Math.hypot(move.forward, move.right) < 0.05 && (d ? Math.abs(d.dyn.speed) < 0.05 && move.throttle === 0 : Math.hypot(st.vx, st.vz) < 0.05);
     if (still !== st.pinned) {
       st.pinned = still;
       rb.setEnabledTranslations(!still, true, !still, true);
     }
 
+    // --- the vehicle: suspension on the road under each wheel, lean or body roll, engine sound ---
+    if (d && vehicle) {
+      const spec = d.spec;
+      const flat = pos.y - BODY_UP;
+      const rel = spec.wheels.map((w) => {
+        const hit = down(pos.x + leftX * w.x + fwdX * w.z, pos.y + 0.4, pos.z + leftZ * w.x + fwdZ * w.z, BODY_UP + 1.2);
+        return hit ? 0.4 + BODY_UP - hit.toi : 0;
+      });
+      const avg = (pick: (w: DriveSpec["wheels"][number]) => boolean, of: (i: number) => number) => {
+        const idx = spec.wheels.map((w, i) => (pick(w) ? i : -1)).filter((i) => i >= 0);
+        return idx.length ? idx.reduce((a, i) => a + of(i), 0) / idx.length : 0;
+      };
+      const zF = avg((w) => w.front, (i) => spec.wheels[i].z), zR = avg((w) => !w.front, (i) => spec.wheels[i].z);
+      const pitchG = Math.atan2(avg((w) => w.front, (i) => rel[i]) - avg((w) => !w.front, (i) => rel[i]), zF - zR);
+      const lefts = spec.wheels.some((w) => w.x > 0.1) && spec.wheels.some((w) => w.x < -0.1);
+      const rollG = lefts ? Math.atan2(avg((w) => w.x > 0.1, (i) => rel[i]) - avg((w) => w.x < -0.1, (i) => rel[i]), avg((w) => w.x > 0.1, (i) => spec.wheels[i].x) - avg((w) => w.x < -0.1, (i) => spec.wheels[i].x)) : 0;
+      const mean = rel.reduce((a, b) => a + b, 0) / rel.length;
+      const zM = spec.wheels.reduce((a, w) => a + w.z, 0) / spec.wheels.length;
+      const k = 1 - Math.exp(-dt * 15);
+      d.groundPitch += (pitchG - d.groundPitch) * k;
+      d.groundRoll += (rollG - d.groundRoll) * k;
+      // The ground frame rides on the springs: bumps and kerbs come through softened.
+      const n = Math.max(1, Math.ceil(dt / 0.01));
+      for (let i = 0; i < n; i++) {
+        d.heaveRate += (spec.spring * (flat + mean - d.heave) - spec.damping * d.heaveRate) * (dt / n);
+        d.heave += d.heaveRate * (dt / n);
+      }
+      d.heave = Math.max(flat + mean - 0.15, Math.min(flat + mean + 0.15, d.heave));
+      const drop = spec.wheels.map((w, i) => Math.max(-0.08, Math.min(0.08, rel[i] - (mean + (w.z - zM) * Math.tan(pitchG) + w.x * Math.tan(rollG)))));
+      // A two-wheeler at a standstill leans onto the rider's foot.
+      const stopped = Math.abs(d.dyn.speed) < 0.6 && move.throttle <= 0.05;
+      d.footDown += ((stopped ? 1 : 0) - d.footDown) * (1 - Math.exp(-dt * 6));
+      const tilt: [number, number] = spec.twoWheeler ? [d.dyn.pitch, d.dyn.lean - 0.1 * d.footDown] : [d.dyn.pitch, d.dyn.roll];
+      vehicle.update(d.heave - flat, d.groundPitch, d.groundRoll, tilt, d.dyn.steerAngle, d.dyn.speed * dt, drop);
+
+      const under = down(pos.x, pos.y, pos.z, BODY_UP + 0.6);
+      d.sound.update(d.engine.pulseHz, d.engine.rpm, d.engine.load, d.dyn.speed, surfaceOf(under && citySurface.get(under.handle)), pos.x, pos.y, pos.z);
+    }
+    playerPose.vehicle = d?.from.kind;
+    playerPose.speed = d?.dyn.speed ?? 0;
+    playerPose.gear = d?.engine.gear ?? 0;
+    playerPose.radius = d ? Math.max(0.6, d.spec.body.hx + 0.3) : 0.6;
+
     // --- the body: animation, then feet on the ground, then the head ---
-    const riding = st.mode === "scooter";
+    const riding = !!d;
     const ground = Math.hypot(vel.x, vel.z);
     const { animator, feet, look, arm } = parts;
-    const pose = animator.update(dt, { speed: riding ? 0 : ground, grounded, vy: vel.y, riding, steer: riding ? -move.right * Math.min(1, Math.abs(st.speed) / 4) : 0, jumped });
+    const pose = animator.update(dt, {
+      speed: riding ? 0 : ground,
+      grounded,
+      vy: vel.y,
+      riding,
+      steer: riding ? -move.right * Math.min(1, Math.abs(d!.dyn.speed) / 4) : 0,
+      jumped,
+      seat: d?.spec.pose,
+      footDown: d?.spec.twoWheeler ? d.footDown : 0,
+    });
     playerPose.anim = animator.state;
 
     const footWeight = !riding && grounded && (animator.state === "locomotion" || animator.state === "land") ? 1 : 0;
-    const fwdX = Math.sin(st.heading), fwdZ = Math.cos(st.heading);
     const sense = (side: 0 | 1): FootGround => {
       if (!footWeight) return { rise: undefined, slope: 0 };
-      // Left of the body (+x in its frame) is (cos h, -sin h) in the world.
       const sx = side ? -HIP_SPREAD : HIP_SPREAD;
-      const x = pos.x + fwdX * 0.05 + Math.cos(st.heading) * sx;
-      const z = pos.z + fwdZ * 0.05 - Math.sin(st.heading) * sx;
-      const hit = down(x, pos.y, z, BODY_CENTRE_M + 0.5);
+      const hit = down(pos.x + fwdX * 0.05 + leftX * sx, pos.y, pos.z + fwdZ * 0.05 + leftZ * sx, BODY_UP + 0.5);
       if (!hit) return { rise: undefined, slope: 0 };
-      return { rise: BODY_CENTRE_M - hit.toi, slope: Math.atan2(-(hit.n.x * fwdX + hit.n.z * fwdZ), hit.n.y) };
+      return { rise: BODY_UP - hit.toi, slope: Math.atan2(-(hit.n.x * fwdX + hit.n.z * fwdZ), hit.n.y) };
     };
     feet.apply(pose, [sense(0), sense(1)], footWeight, dt);
     playerPose.ik = [feet.pelvis, feet.rise[0], feet.rise[1]];
@@ -250,8 +365,8 @@ export function LocalPlayer() {
         let best = LOOK_WALKER_M;
         for (let i = 0; i < street.walkers.walkers.length; i++) {
           street.walkers.pose(i, p);
-          const d = Math.hypot(p.x - pos.x, p.z - pos.z);
-          if (d < best && lookAngles(p.x - head.x, 0, p.z - head.z, st.heading)) [best, st.lookTarget] = [d, { x: p.x, y: p.y + 1.55, z: p.z }];
+          const dist = Math.hypot(p.x - pos.x, p.z - pos.z);
+          if (dist < best && lookAngles(p.x - head.x, 0, p.z - head.z, st.heading)) [best, st.lookTarget] = [dist, { x: p.x, y: p.y + 1.55, z: p.z }];
         }
       }
     }
@@ -261,22 +376,16 @@ export function LocalPlayer() {
       lookAt = lookAngles(-Math.sin(input.camYaw), -0.1, -Math.cos(input.camYaw), st.heading);
     }
     look.apply(pose, lookAt, dt);
-    rig.apply(pose, riding);
-
-    if (visual.current) visual.current.rotation.y = st.heading;
-    if (parked.current) {
-      parked.current.visible = st.mode === "walk" && !Number.isNaN(st.parkedY);
-      parked.current.position.set(st.parkedX, st.parkedY, st.parkedZ);
-      parked.current.rotation.y = st.parkedHeading;
-    }
+    rig.apply(pose, d?.spec.seat);
 
     // --- spring-arm camera ---
     const idleS = (performance.now() - input.cameraMovedAt) / 1000;
-    const travel = riding ? Math.abs(st.speed) : ground;
-    input.camYaw = recentreYaw(input.camYaw, st.heading, riding && st.speed < 0 ? 0 : travel, idleS, dt, riding ? 2.5 : 1.2);
+    const speed = d ? Math.abs(d.dyn.speed) : ground;
+    input.camYaw = recentreYaw(input.camYaw, st.heading, d && d.dyn.speed < 0 ? 0 : speed, idleS, dt, d ? 2.5 : 1.2);
     const runT = Math.max(0, Math.min(1, (ground - SPEED.walk) / (SPEED.run - SPEED.walk)));
-    const length = (riding ? ARM_SCOOTER + Math.abs(st.speed) * 0.06 : ARM_WALK + (ARM_RUN - ARM_WALK) * runT) * input.zoom;
-    const cam = arm.update({ x: pos.x, y: pos.y + PIVOT_Y, z: pos.z, yaw: input.camYaw, pitch: input.camPitch, length }, dt, (x, y, z, dx, dy, dz, max) => {
+    const length = (d ? d.spec.arm + speed * 0.06 : ARM_WALK + (ARM_RUN - ARM_WALK) * runT) * input.zoom;
+    const pivotY = PIVOT_Y + (d && !d.spec.twoWheeler ? 0.45 : 0);
+    const cam = arm.update({ x: pos.x, y: pos.y + pivotY, z: pos.z, yaw: input.camYaw, pitch: input.camPitch, length }, dt, (x, y, z, dx, dy, dz, max) => {
       const hit = world.castRay(new rapier.Ray({ x, y, z }, { x: dx, y: dy, z: dz }), max, true, undefined, undefined, undefined, undefined, (c) => cityColliders.has(c.handle));
       return hit?.timeOfImpact;
     });
@@ -288,7 +397,7 @@ export function LocalPlayer() {
     rig.root.visible = arm.length > 1.1;
     playerPose.arm = arm.length;
     // A slightly wider view at speed.
-    const fov = FOV + (riding ? Math.min(8, Math.abs(st.speed) * 0.5) : 3 * runT);
+    const fov = FOV + (d ? Math.min(9, speed * 0.35) : 3 * runT);
     st.fov += (fov - st.fov) * (1 - Math.exp(-dt * 3));
     if (camera instanceof PerspectiveCamera && Math.abs(camera.fov - st.fov) > 0.01) {
       camera.fov = st.fov;
@@ -296,18 +405,20 @@ export function LocalPlayer() {
     }
   });
 
+  const spec = driving && SPECS[driving.kind];
   return (
-    <>
-      <RigidBody ref={body} colliders={false} lockRotations position={[spawn.x, spawn.y, spawn.z]} ccd>
-        <CapsuleCollider args={[0.5, 0.35]} friction={0} />
-        <group ref={visual}>
-          {mode === "scooter" && <Scooter />}
-          <primitive object={rig.root} />
+    <RigidBody ref={body} colliders={false} lockRotations position={[spawn.x, spawn.y, spawn.z]} ccd>
+      {spec ? (
+        <group key={spec.kind}>
+          <CuboidCollider args={[spec.body.hx, spec.body.hy, spec.body.hz]} position={[0, -BODY_UP + spec.body.clearance + spec.body.hy, 0]} friction={0} />
+          {spec.wheels.map((w, i) => (
+            <BallCollider key={i} args={[w.r]} position={[w.x, -BODY_UP + w.r, w.z]} friction={0} />
+          ))}
         </group>
-      </RigidBody>
-      <group ref={parked} visible={false}>
-        <Scooter />
-      </group>
-    </>
+      ) : (
+        <CapsuleCollider args={[0.5, 0.35]} friction={0} />
+      )}
+      <group ref={visual}>{vehicle && <primitive object={vehicle.ground} />}</group>
+    </RigidBody>
   );
 }

@@ -5,7 +5,7 @@
 //   wheel to zoom.
 // Touch: the on-screen stick and buttons (ui/TouchControls.tsx); drag to look, pinch to zoom.
 // Gamepad (standard mapping): left stick moves, right stick looks, A jumps, B or L3 runs,
-//   Y gets on or off, RT and LT throttle and brake on the scooter, LB and RB zoom.
+//   Y gets on or off, RT and LT throttle and brake in a vehicle, LB and RB zoom.
 
 export const input = {
   keys: new Set<string>(),

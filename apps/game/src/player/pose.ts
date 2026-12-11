@@ -154,7 +154,7 @@ export function land(out: Pose, depth: number): Pose {
  * Sitting astride the scooter, hands on the bars. `steer` -1..1 (right..left) leans the body
  * and turns the head into the turn.
  */
-export function ride(out: Pose, steer: number, t: number): Pose {
+export function ride(out: Pose, steer: number, t: number, footDown = 0): Pose {
   rest(out);
   out[J.pelvisY] = 0; // the seat sets the height (rig.ts)
   // Knees up, feet back on the floorboard (the placeholder scooter's seat is low).
@@ -170,5 +170,31 @@ export function ride(out: Pose, steer: number, t: number): Pose {
   out[J.spineRoll] = 0.12 * steer;
   out[J.neckYaw] = 0.25 * steer;
   out[J.neckPitch] = -0.1;
+  // Stopped: the left foot comes down to the road.
+  if (footDown > 0) {
+    const k = footDown;
+    out[J.hipL] += (0.3 - out[J.hipL]) * k;
+    out[J.kneeL] += (0.12 - out[J.kneeL]) * k;
+    out[J.footL] += (0 - out[J.footL]) * k;
+    out[J.hipLRoll] += (0.32 - out[J.hipLRoll]) * k;
+  }
+  return out;
+}
+
+/** Sitting upright in a car or an auto, hands on the wheel or bars; turns the head into turns. */
+export function drive(out: Pose, steer: number, t: number): Pose {
+  rest(out);
+  out[J.hipL] = out[J.hipR] = 1.45;
+  out[J.kneeL] = out[J.kneeR] = 1.35;
+  out[J.footL] = out[J.footR] = 0.1;
+  out[J.hipLRoll] = out[J.hipRRoll] = 0.08;
+  out[J.shoulderL] = out[J.shoulderR] = 1.0;
+  out[J.elbowL] = out[J.elbowR] = 0.85;
+  out[J.shoulderLRoll] = out[J.shoulderRRoll] = 0.15;
+  // Hands follow the wheel round a little.
+  out[J.shoulderL] += 0.15 * steer;
+  out[J.shoulderR] -= 0.15 * steer;
+  out[J.spinePitch] = 0.02 + 0.005 * Math.sin(t * 7);
+  out[J.neckYaw] = 0.3 * steer;
   return out;
 }

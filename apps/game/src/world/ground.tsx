@@ -9,6 +9,8 @@ type RapierCtx = ReturnType<typeof useRapier>;
 
 /** Handles of the city tiles' colliders (World.tsx), the only things ground can be. */
 export const cityColliders = new Set<number>();
+/** The city material (world/materials.ts) of each of those colliders: what a tyre rolls on. */
+export const citySurface = new Map<number, string>();
 
 /**
  * Height of the first city surface below (x, z), or undefined before the city's colliders exist.

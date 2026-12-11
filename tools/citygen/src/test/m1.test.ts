@@ -211,6 +211,22 @@ suite("M1 build on real data", () => {
     }
   });
 
+  it("parks cars, autos and two-wheelers off the carriageway, the footpath and buildings", async () => {
+    const { props, regions, footprints } = await get();
+    const v = props.parked;
+    expect(v.length / 4).toBeGreaterThan(150);
+    const kinds = new Set<number>();
+    const built = union(...footprints.flatMap((f) => f.polys.map((p) => regionFromRings([p.outer]))));
+    for (let k = 0; k < v.length; k += 4) {
+      const p: [number, number] = [v[k], -v[k + 1]];
+      expect(pointInRegion(p, regions.carriageway)).toBe(false);
+      expect(pointInRegion(p, regions.paved)).toBe(false);
+      expect(pointInRegion(p, built)).toBe(false);
+      kinds.add(v[k + 3]);
+    }
+    expect([...kinds].sort()).toEqual([0, 1, 2, 3]);
+  });
+
   it("puts water tanks and stair rooms on roofs, at roof height", async () => {
     const { props, footprints, terrain } = await get();
     const tanks = props.tanks ?? [];

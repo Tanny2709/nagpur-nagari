@@ -10,7 +10,7 @@ import { Box3, Fog, type Group, type Mesh, Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { useGame } from "../store";
-import { cityColliders } from "./ground";
+import { cityColliders, citySurface } from "./ground";
 import { CITY_MATERIALS, SOLID } from "./materials";
 
 export interface CityManifest {
@@ -49,10 +49,11 @@ export function World({ area }: { area: string }) {
           manifest.tiles.map(async (t) => {
             const gltf = await loader.loadAsync(`/city/${area}/${t.url}`);
             if (cancelled) return gltf.scene;
-            prepareTile(gltf.scene, (vertices, indices) => {
+            prepareTile(gltf.scene, (vertices, indices, material) => {
               const c = world.createCollider(rapier.ColliderDesc.trimesh(vertices, indices).setFriction(0));
               colliders.push(c);
               cityColliders.add(c.handle);
+              citySurface.set(c.handle, material);
             });
             useGame.setState((s) => ({ city: { ...s.city!, loaded: (s.city?.loaded ?? 0) + 1 } }));
             return gltf.scene;
@@ -70,6 +71,7 @@ export function World({ area }: { area: string }) {
       cancelled = true;
       for (const c of colliders) {
         cityColliders.delete(c.handle);
+        citySurface.delete(c.handle);
         world.removeCollider(c, false);
       }
     };
@@ -100,7 +102,7 @@ export function World({ area }: { area: string }) {
 const v = new Vector3();
 
 /** Swaps in real materials and hands world-space geometry of solid meshes to `addCollider`. */
-function prepareTile(scene: Group, addCollider: (vertices: Float32Array, indices: Uint32Array) => void) {
+function prepareTile(scene: Group, addCollider: (vertices: Float32Array, indices: Uint32Array, material: string) => void) {
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
     const mesh = o as Mesh;
@@ -119,6 +121,6 @@ function prepareTile(scene: Group, addCollider: (vertices: Float32Array, indices
     }
     const index = mesh.geometry.getIndex();
     if (!index) return;
-    addCollider(vertices, new Uint32Array(index.array));
+    addCollider(vertices, new Uint32Array(index.array), name);
   });
 }
