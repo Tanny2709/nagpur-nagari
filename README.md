@@ -19,11 +19,24 @@ Prerequisites: Node 20 or later and pnpm 9 (`corepack enable`, or `npm i -g pnpm
 
 ```bash
 pnpm install
-pnpm osm:sitabuldi   # one-time: fetch the Sitabuldi tile from OpenStreetMap
 pnpm dev             # http://localhost:5173
 ```
 
+The generated city for M1 (1 km² around the Zero Mile Stone) is committed in `apps/game/public/city/m1/`, so no download is needed to play.
+
 To test on a phone, open the Network URL that Vite prints. The phone must be on the same Wi-Fi.
+
+**Developer switches** (add to the URL): `?debug` shows the performance panel (also F3 in game), and `?traffic=100` drives 100 placeholder vehicles on the lane graph.
+
+## Rebuild the city
+
+```bash
+pnpm citygen --area m1            # uses the newest cached data, downloading it on first run
+pnpm citygen --area m1 --refresh  # download fresh OSM and elevation data first
+pnpm citygen --area m1 --debug    # also write data/debug/m1-overlay.svg (OSM centrelines over the result)
+```
+
+Raw downloads are cached by date in `data/raw/<area>/<date>/` (not committed). Areas are defined in `tools/citygen/areas.json`.
 
 **Controls:** WASD or the arrow keys move you, Shift runs and Space jumps. E gets on or off the scooter. Drag to look around.
 
@@ -33,8 +46,10 @@ To test on a phone, open the Network URL that Vite prints. The phone must be on 
 apps/game/     Vite + React + React Three Fiber + Rapier + Zustand (static build)
   src/save.ts  local save system
   src/play/    lazy-loaded 3D engine chunk
-  e2e/         Playwright smoke test
-tools/osm/     v1 OSM tile fetcher (replaced by tools/citygen in M1)
+  src/world/   loads citygen tiles; placeholder traffic for the performance test
+  e2e/         Playwright smoke test and render-budget check
+tools/citygen/ city pipeline: OSM + elevation -> roads, junctions, flyovers, markings,
+               lane graph, glTF tiles (see docs/adr/0003 and 0005)
 docs/          plan, audit, ADRs, asset licences
 ```
 

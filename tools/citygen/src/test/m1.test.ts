@@ -74,7 +74,7 @@ suite("M1 build on real data", () => {
     }
   });
 
-  it("keeps regions intact when they are combined (clipper2-js moved shared points in place)", async () => {
+  it("keeps regions intact when they are combined", async () => {
     const { net } = await get();
     const r = groundRegions(net);
     const before = [r.carriageway, r.footpath, r.median].map(area);

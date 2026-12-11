@@ -1,64 +1,65 @@
-// 2D polygon helpers on top of Clipper2 (integer centimetres internally) and earcut.
+// 2D polygon helpers on top of Clipper (integer centimetres internally) and earcut.
 // All public functions take and return metres in local (east, north) coordinates.
+//
+// Clipper is js-angusj-clipper: Angus Johnson's C++ Clipper 1 compiled to WebAssembly.
+// It replaced clipper2-js 1.2.4, a JavaScript port with too many bugs for real data: it moved
+// input points in place, offset polygons by the wrong amount, crashed in RectClip, returned
+// empty PolyTrees, re-sorted its scanline set on every insert, and hung on our junctions.
 
 import {
-  Clipper,
+  ClipType,
   EndType,
-  FillRule,
   JoinType,
-  Path64,
-  Paths64,
-} from "clipper2-js";
+  loadNativeClipperLibInstanceAsync,
+  NativeClipperLibRequestedFormat,
+  type Path,
+  type Paths,
+  PolyFillType,
+  type PolyNode,
+} from "js-angusj-clipper";
 import earcut from "earcut";
 import type { XY } from "../geo.ts";
 
+const clipper = await loadNativeClipperLibInstanceAsync(NativeClipperLibRequestedFormat.WasmWithAsmJsFallback);
+
 const S = 100; // metres -> centimetres
 
+/** Round joins and ends deviate at most this far (cm) from a true arc. */
+const ARC_TOLERANCE = 3;
+
 export type Ring = XY[];
-/** A set of closed rings with NonZero fill (as Clipper returns them). */
-export type Region = Paths64;
+/** A set of closed rings in centimetres, NonZero fill (as Clipper returns them). */
+export type Region = Paths;
 export interface Polygon {
   outer: Ring;
   holes: Ring[];
 }
 
-function toPath(pts: readonly XY[]): Path64 {
-  const p = new Path64();
-  for (const [x, y] of pts) p.push({ x: Math.round(x * S), y: Math.round(y * S) });
-  return p;
+function toPath(pts: readonly XY[]): Path {
+  return pts.map(([x, y]) => ({ x: Math.round(x * S), y: Math.round(y * S) }));
 }
 
-function toRing(p: Path64): Ring {
+function toRing(p: Path | readonly { x: number; y: number }[]): Ring {
   return p.map((pt) => [pt.x / S, pt.y / S] as XY);
 }
 
-const paths = (list: Path64[]) => {
-  const out = new Paths64();
-  for (const p of list) out.push(p);
-  return out;
-};
+export const emptyRegion = (): Region => [];
 
-export const emptyRegion = () => new Paths64();
-
-/**
- * Every Clipper call gets copies of its inputs. clipper2-js 1.2.4 shares point objects between
- * a result and its inputs and later moves them in place, so one union could silently change
- * regions used elsewhere (the carriageway grew from 247,000 to 634,000 m² after an unrelated
- * union). Copying costs milliseconds.
- */
-function copy(r: Region): Paths64 {
-  const out = new Paths64();
-  for (const p of r) {
-    const q = new Path64();
-    for (const pt of p) q.push({ x: pt.x, y: pt.y });
-    out.push(q);
-  }
-  return out;
+function clip(type: ClipType, subject: Region, clipWith?: Region): Region {
+  if (!subject.length && type !== ClipType.Union) return [];
+  return clipper.clipToPaths({
+    clipType: type,
+    subjectInputs: [{ data: subject, closed: true }],
+    clipInputs: clipWith?.length ? [{ data: clipWith }] : [],
+    subjectFillType: PolyFillType.NonZero,
+    clipFillType: PolyFillType.NonZero,
+  });
 }
 
 /** Region from closed rings (e.g. OSM polygons). */
 export function regionFromRings(rings: readonly Ring[]): Region {
-  return Clipper.Union(paths(rings.filter((r) => r.length >= 3).map(toPath)), undefined, FillRule.NonZero);
+  const paths = rings.filter((r) => r.length >= 3).map(toPath);
+  return paths.length ? clip(ClipType.Union, paths) : [];
 }
 
 /**
@@ -66,68 +67,77 @@ export function regionFromRings(rings: readonly Ring[]): Region {
  * (so roads meeting at a node overlap and merge into a clean junction) or butt.
  */
 export function bufferLines(lines: readonly (readonly XY[])[], halfWidth: number, ends: "round" | "butt" = "round"): Region {
-  const open = paths(lines.filter((l) => l.length >= 2).map(toPath));
-  if (!open.length) return new Paths64();
-  // For open paths Clipper2's delta is the full width, not the half-width.
-  return Clipper.InflatePaths(open, 2 * halfWidth * S, JoinType.Round, ends === "round" ? EndType.Round : EndType.Butt);
+  const open = lines.filter((l) => l.length >= 2).map(toPath);
+  if (!open.length) return [];
+  return (
+    clipper.offsetToPaths({
+      delta: halfWidth * S,
+      arcTolerance: ARC_TOLERANCE,
+      offsetInputs: [{ data: open, joinType: JoinType.Round, endType: ends === "round" ? EndType.OpenRound : EndType.OpenButt }],
+    }) ?? []
+  );
 }
 
 export function union(...regions: Region[]): Region {
-  const all = new Paths64();
-  for (const r of regions) for (const p of copy(r)) all.push(p);
-  return Clipper.Union(all, undefined, FillRule.NonZero);
+  const all = regions.flat();
+  return all.length ? clip(ClipType.Union, all) : [];
 }
 
 export function difference(a: Region, b: Region): Region {
-  if (!b.length) return copy(a);
-  return Clipper.Difference(copy(a), copy(b), FillRule.NonZero);
+  return clip(ClipType.Difference, a, b);
 }
 
 export function intersect(a: Region, b: Region): Region {
-  return Clipper.Intersect(copy(a), copy(b), FillRule.NonZero);
+  if (!b.length) return [];
+  return clip(ClipType.Intersection, a, b);
 }
 
 /** Grows (positive) or shrinks (negative) a region with rounded corners. */
 export function offset(r: Region, delta: number): Region {
-  if (!r.length) return copy(r);
-  return Clipper.InflatePaths(copy(r), delta * S, JoinType.Round, EndType.Polygon);
+  if (!r.length) return [];
+  return (
+    clipper.offsetToPaths({
+      delta: delta * S,
+      arcTolerance: ARC_TOLERANCE,
+      offsetInputs: [{ data: r, joinType: JoinType.Round, endType: EndType.ClosedPolygon }],
+    }) ?? []
+  );
 }
 
 export function clipToRect(r: Region, minX: number, minY: number, maxX: number, maxY: number): Region {
-  if (!r.length) return copy(r);
-  // Not Clipper.RectClipPaths: clipper2-js 1.2.4 crashes inside it (getIntersection) on our data.
-  const rect = regionFromRings([[[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]]]);
-  return Clipper.Intersect(copy(r), rect, FillRule.NonZero);
+  return intersect(r, [toPath([[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]])]);
 }
 
 /** Area in square metres. */
 export function area(r: Region): number {
-  return Math.abs(Clipper.areaPaths(r)) / (S * S);
+  let a = 0;
+  for (const p of r) a += clipper.area(p);
+  return Math.abs(a) / (S * S);
 }
 
-/**
- * Splits a region into polygons with holes. Clipper returns outer rings counter-clockwise
- * and holes clockwise; each hole goes to the smallest outer ring that contains it.
- * (clipper2-js 1.2.4's PolyTree output comes back empty, so we don't use it.)
- */
+/** Splits a region into polygons with holes, using Clipper's outer/hole tree. */
 export function toPolygons(r: Region): Polygon[] {
   if (!r.length) return [];
-  const clean = Clipper.Union(copy(r), undefined, FillRule.NonZero);
-  const outers: { ring: Ring; area: number; holes: Ring[] }[] = [];
-  const holes: Ring[] = [];
-  for (const p of clean) {
-    if (p.length < 3) continue;
-    const a = Clipper.area(p);
-    if (a > 0) outers.push({ ring: toRing(p), area: a, holes: [] });
-    else if (a < 0) holes.push(toRing(p));
-  }
-  outers.sort((x, y) => x.area - y.area);
-  for (const h of holes) {
-    const probe = h[0];
-    const owner = outers.find((o) => pointInRing(probe, o.ring));
-    owner?.holes.push(h);
-  }
-  return outers.map((o) => ({ outer: o.ring, holes: o.holes }));
+  const tree = clipper.clipToPolyTree({
+    clipType: ClipType.Union,
+    subjectInputs: [{ data: r, closed: true }],
+    subjectFillType: PolyFillType.NonZero,
+  });
+  const out: Polygon[] = [];
+  // Outer nodes hold holes; a hole's children are islands inside it (outer again).
+  const visitOuters = (nodes: readonly PolyNode[]) => {
+    for (const outer of nodes) {
+      if (outer.contour.length < 3) continue;
+      const holes: Ring[] = [];
+      for (const hole of outer.childs) {
+        if (hole.contour.length >= 3) holes.push(toRing(hole.contour));
+        visitOuters(hole.childs);
+      }
+      out.push({ outer: toRing(outer.contour), holes });
+    }
+  };
+  visitOuters(tree.childs);
+  return out;
 }
 
 export function pointInRing([x, y]: XY, ring: Ring): boolean {

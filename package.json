@@ -14,14 +14,5 @@
   },
   "engines": {
     "node": ">=20"
-  },
-  "pnpm": {
-    "peerDependencyRules": {
-      "ignoreMissing": [
-        "@angular/*",
-        "rxjs",
-        "zone.js"
-      ]
-    }
   }
 }

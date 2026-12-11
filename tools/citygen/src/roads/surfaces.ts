@@ -51,8 +51,7 @@ export function groundRegions(net: RoadNetwork): GroundRegions {
     byWidth.get(hw)!.push(e.pts);
   }
   const buffers = [...byWidth].map(([hw, lines]) => bufferLines(lines, hw));
-  // Junction corners: a convex patch per junction, instead of a morphological closing of the
-  // whole network (Clipper's offset of a 9,000-point region took minutes).
+  // Junction corners rounded to the kerb radius.
   const carriageway = union(...buffers, junctionPatches(net, drivable));
 
   // Footpaths: a strip on each side of the road (one-sided where tagged), plus separate footways.
@@ -94,44 +93,80 @@ export function groundRegions(net: RoadNetwork): GroundRegions {
 }
 
 /**
- * For each junction, the convex hull of where each road's kerbs leave it. Fills the corners
- * between roads with straight chamfers, which is close to how Nagpur's Squares are paved.
+ * Kerb corners: at each junction, between each pair of neighbouring roads, the corner between
+ * their kerb lines is filled with a KERB_RADIUS_M arc tangent to both (a fillet).
+ * Exact geometry rather than a morphological closing (grow then shrink the whole network):
+ * cheaper, and the arc is exactly tangent to both kerbs.
  */
 function junctionPatches(net: RoadNetwork, drivable: RoadEdge[]): Region {
   const ids = new Set(drivable.map((e) => e.id));
   const rings: XY[][] = [];
   for (const [nodeId, n] of net.nodes) {
-    const here = n.edges.map((i) => net.edges[i]).filter((e) => ids.has(e.id));
+    const here = [...new Set(n.edges)].map((i) => net.edges[i]).filter((e) => ids.has(e.id) && e.from !== e.to);
     if (here.length < 3) continue;
-    const maxHw = Math.max(...here.map((e) => e.p.width / 2));
-    const pts: XY[] = [n.p];
-    for (const e of here) {
-      const [sb0, sb1] = setbacks(net, e);
-      const sb = Math.min(e.from === nodeId ? sb0 : sb1, maxHw * 2 + KERB_RADIUS_M, e.length);
-      const { p, dir } = pointAt(e.pts, e.from === nodeId ? sb : e.length - sb);
-      const hw = e.p.width / 2;
-      pts.push([p[0] - dir[1] * hw, p[1] + dir[0] * hw], [p[0] + dir[1] * hw, p[1] - dir[0] * hw]);
+    const arms = here
+      .map((e) => {
+        const d = Math.min(10, e.length / 2);
+        const { p } = pointAt(e.pts, e.from === nodeId ? d : e.length - d);
+        const u = unit([p[0] - n.p[0], p[1] - n.p[1]]);
+        return { u, hw: e.p.width / 2, len: e.length, angle: Math.atan2(u[1], u[0]) };
+      })
+      .sort((x, y) => x.angle - y.angle);
+    for (let i = 0; i < arms.length; i++) {
+      const a = arms[i];
+      const b = arms[(i + 1) % arms.length];
+      let theta = b.angle - a.angle;
+      if (theta <= 0) theta += 2 * Math.PI;
+      const fillet = kerbFillet(n.p, a, b, theta);
+      if (fillet) rings.push(fillet);
     }
-    rings.push(convexHull(pts));
   }
   return regionFromRings(rings);
 }
 
-/** Andrew's monotone chain. */
-function convexHull(points: XY[]): XY[] {
-  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o: XY, a: XY, b: XY) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower: XY[] = [];
-  for (const p of pts) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
-    lower.push(p);
+/** Fillet between arm a and the next arm b counter-clockwise, theta radians apart. */
+function kerbFillet(node: XY, a: { u: XY; hw: number; len: number }, b: { u: XY; hw: number; len: number }, theta: number): XY[] | undefined {
+  // Only real corners: not nearly straight-on continuations, not sliver-thin wedges.
+  if (theta < (20 * Math.PI) / 180 || theta > (160 * Math.PI) / 180) return undefined;
+  // a's kerb on its left (towards b) and b's kerb on its right (towards a).
+  const pa: XY = [node[0] - a.u[1] * a.hw, node[1] + a.u[0] * a.hw];
+  const pb: XY = [node[0] + b.u[1] * b.hw, node[1] - b.u[0] * b.hw];
+  const corner = lineIntersection(pa, a.u, pb, b.u);
+  if (!corner) return undefined;
+  const t = KERB_RADIUS_M / Math.tan(theta / 2);
+  const ta: XY = [corner[0] + a.u[0] * t, corner[1] + a.u[1] * t];
+  const tb: XY = [corner[0] + b.u[0] * t, corner[1] + b.u[1] * t];
+  // The tangent points must lie on the arms, past the corner and within the road.
+  const along = (p: XY, u: XY) => (p[0] - node[0]) * u[0] + (p[1] - node[1]) * u[1];
+  if (along(ta, a.u) <= 0 || along(tb, b.u) <= 0 || along(ta, a.u) > a.len * 0.8 || along(tb, b.u) > b.len * 0.8) return undefined;
+  const bis = unit([a.u[0] + b.u[0], a.u[1] + b.u[1]]);
+  const c: XY = [corner[0] + bis[0] * (KERB_RADIUS_M / Math.sin(theta / 2)), corner[1] + bis[1] * (KERB_RADIUS_M / Math.sin(theta / 2))];
+  // Arc from tb back to ta on the side facing the corner.
+  const a0 = Math.atan2(tb[1] - c[1], tb[0] - c[0]);
+  let a1 = Math.atan2(ta[1] - c[1], ta[0] - c[0]);
+  let sweep = a1 - a0;
+  if (sweep > Math.PI) sweep -= 2 * Math.PI;
+  if (sweep < -Math.PI) sweep += 2 * Math.PI;
+  a1 = a0 + sweep;
+  const steps = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 16)));
+  const arc: XY[] = [];
+  for (let k = 1; k < steps; k++) {
+    const ang = a0 + (sweep * k) / steps;
+    arc.push([c[0] + Math.cos(ang) * KERB_RADIUS_M, c[1] + Math.sin(ang) * KERB_RADIUS_M]);
   }
-  const upper: XY[] = [];
-  for (const p of pts.reverse()) {
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
-    upper.push(p);
-  }
-  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+  return [ta, corner, tb, ...arc];
+}
+
+function lineIntersection(p: XY, u: XY, q: XY, v: XY): XY | undefined {
+  const den = u[0] * v[1] - u[1] * v[0];
+  if (Math.abs(den) < 1e-9) return undefined;
+  const t = ((q[0] - p[0]) * v[1] - (q[1] - p[1]) * v[0]) / den;
+  return [p[0] + u[0] * t, p[1] + u[1] * t];
+}
+
+function unit(v: XY): XY {
+  const l = Math.hypot(v[0], v[1]) || 1;
+  return [v[0] / l, v[1] / l];
 }
 
 /** Closed polygon between two parallel polylines. */

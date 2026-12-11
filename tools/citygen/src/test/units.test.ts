@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeProjection } from "../geo.ts";
-import { area, bufferLines, difference, regionFromRings, toPolygons, triangulate, triangulationArea } from "../geom/poly.ts";
+import { area, bufferLines, difference, offset, regionFromRings, toPolygons, triangulate, triangulationArea } from "../geom/poly.ts";
 import { buildLaneGraph } from "../roads/lanegraph.ts";
 import { laneOffset } from "../roads/markings.ts";
 import { buildNetwork, LAYER_HEIGHT_M, MAX_GRADE } from "../roads/network.ts";
@@ -42,8 +42,16 @@ describe("projection", () => {
 });
 
 describe("polygons", () => {
-  it("buffers a line to its full width (Clipper2 open-path delta is the full width)", () => {
+  it("buffers a line to its full width", () => {
     expect(area(bufferLines([[[0, 0], [100, 0]]], 3.5, "butt"))).toBeCloseTo(700, 0);
+    // Round ends: arcs are polygons within 3 cm of the true circle, so slightly smaller.
+    expect(Math.abs(area(bufferLines([[[0, 0], [100, 0]]], 4)) - (800 + Math.PI * 16))).toBeLessThan(1);
+  });
+
+  it("grows and shrinks polygons by exactly the distance asked", () => {
+    const sq = regionFromRings([[[0, 0], [10, 0], [10, 10], [0, 10]]]);
+    expect(area(offset(sq, 1))).toBeCloseTo(100 + 40 + Math.PI, 0);
+    expect(area(offset(sq, -1))).toBeCloseTo(64, 1);
   });
 
   it("keeps holes when splitting regions", () => {
