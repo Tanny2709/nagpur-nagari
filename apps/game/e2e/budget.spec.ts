@@ -7,7 +7,8 @@ test("the city with 100 vehicles stays inside the Medium budgets", async ({ page
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
-  await page.goto("/?debug&traffic=100");
+  // At night: street-light pools and lit heads are extra draw calls.
+  await page.goto("/?debug&traffic=100&time=21");
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByTestId("debug-panel")).toBeVisible({ timeout: 30_000 });
 

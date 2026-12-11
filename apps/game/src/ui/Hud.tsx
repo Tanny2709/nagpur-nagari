@@ -1,5 +1,7 @@
 import { GAME_NAME, OSM_CREDIT } from "../config";
+import { useEffect, useState } from "react";
 import { quitToTitle, useGame } from "../store";
+import { dayClock, formatClock } from "../world/sky";
 
 export function Hud() {
   const fps = useGame((s) => s.fps);
@@ -9,7 +11,7 @@ export function Hud() {
   return (
     <div className="hud">
       <div className="topbar">
-        <strong>{GAME_NAME}</strong> · Sitabuldi · <span data-testid="fps">{fps}</span> fps
+        <strong>{GAME_NAME}</strong> · Sitabuldi · <Clock /> · <span data-testid="fps">{fps}</span> fps
         <button className="menu-btn" onClick={() => void quitToTitle()}>
           Menu
         </button>
@@ -35,4 +37,14 @@ export function Hud() {
       <div className="credit">{OSM_CREDIT}</div>
     </div>
   );
+}
+
+/** The in-game time, refreshed twice a (real) second. */
+function Clock() {
+  const [text, setText] = useState(formatClock(dayClock.hour));
+  useEffect(() => {
+    const id = setInterval(() => setText(formatClock(dayClock.hour)), 500);
+    return () => clearInterval(id);
+  }, []);
+  return <span data-testid="clock">{text}</span>;
 }

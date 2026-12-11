@@ -1,15 +1,18 @@
-// Street lights and trees from props.json (tools/citygen/src/props.ts), as instanced meshes: four
-// draw calls however many there are. Each is dropped onto the city with a raycast, and gets a
-// thin collider so the scooter can't ride through poles and trunks.
+// Street lights and trees from props.json (tools/citygen/src/props.ts), as instanced meshes: a
+// few draw calls however many there are. Each is dropped onto the city with a raycast, and gets a
+// thin collider so the scooter can't ride through poles and trunks. After dusk the lamp heads
+// glow and each throws a pool of light on the road: additive discs, not real lights, so 200
+// street lights cost one draw call instead of 200 lights in every shader.
 
 import { useRapier } from "@react-three/rapier";
+import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
-import { BoxGeometry, Color, CylinderGeometry, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D } from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { AdditiveBlending, BoxGeometry, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D } from "three";
 import { QUALITY } from "../quality";
 import type { Quality } from "../save";
 import { useGame } from "../store";
 import { groundAt } from "./ground";
+import { nightUniform } from "./sky";
 
 export interface PropsFile {
   trees: number[];
@@ -17,6 +20,10 @@ export interface PropsFile {
 }
 
 const POLE_H = 9;
+const ARM_REACH = 1.7;
+const POOL_RADIUS = 7;
+/** Warm white: between old sodium lamps and the newer LED ones. */
+const LAMP_LIGHT = new Color("#ffd49a");
 const TRUNK_H = 2.4;
 /** Canopy colours: neem and peepal greens, and a dusty dry-season green. */
 const LEAF = ["#4f7a35", "#3f6b2f", "#62843f", "#557a3a"].map((c) => new Color(c));
@@ -40,10 +47,22 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     const bark = new MeshStandardMaterial({ color: "#5b4632", roughness: 1 });
     const leaves = new MeshStandardMaterial({ color: "#ffffff", roughness: 1, flatShading: true });
     const pole = new CylinderGeometry(0.07, 0.11, POLE_H, 6).translate(0, POLE_H / 2, 0);
-    const arm = mergeGeometries([new BoxGeometry(1.8, 0.08, 0.08).translate(0.9, POLE_H - 0.1, 0), new BoxGeometry(0.6, 0.14, 0.28).translate(1.7, POLE_H - 0.18, 0)]);
+    const lampHead = new MeshStandardMaterial({ color: "#d9d6cc", roughness: 0.4, emissive: LAMP_LIGHT, emissiveIntensity: 0 });
+    const poolMat = new MeshBasicMaterial({ color: LAMP_LIGHT, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const arm = new BoxGeometry(1.8, 0.08, 0.08).translate(0.9, POLE_H - 0.1, 0);
+    const head = new BoxGeometry(0.6, 0.14, 0.28).translate(ARM_REACH, POLE_H - 0.18, 0);
+    // Brightest under the lamp, fading to nothing at the edge.
+    const pool = new CircleGeometry(POOL_RADIUS, 24).rotateX(-Math.PI / 2);
+    const fade = new Float32Array(pool.attributes.position.count * 3);
+    for (let i = 0; i < pool.attributes.position.count; i++) {
+      const r = Math.hypot(pool.attributes.position.getX(i), pool.attributes.position.getZ(i)) / POOL_RADIUS;
+      fade.fill(Math.max(0, 1 - r) ** 1.5, i * 3, i * 3 + 3); // rim vertices land a hair past r = 1
+    }
+    pool.setAttribute("color", new Float32BufferAttribute(fade, 3));
+    poolMat.vertexColors = true;
     const trunk = new CylinderGeometry(0.13, 0.2, TRUNK_H, 5, 1, true).translate(0, TRUNK_H / 2, 0);
     const crown = new IcosahedronGeometry(1, 0);
-    return { metal, bark, leaves, pole, arm, trunk, crown };
+    return { metal, bark, leaves, lampHead, poolMat, pole, arm, head, pool, trunk, crown };
   }, []);
   useEffect(() => () => Object.values(parts).forEach((p) => p.dispose()), [parts]);
 
@@ -103,6 +122,9 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
       const poles = new InstancedMesh(parts.pole, parts.metal, lamps.length);
       const armCount = lamps.reduce((n, l) => n + l[4], 0);
       const armMesh = new InstancedMesh(parts.arm, parts.metal, armCount);
+      const heads = new InstancedMesh(parts.head, parts.lampHead, armCount);
+      const pools = new InstancedMesh(parts.pool, parts.poolMat, armCount);
+      pools.name = "lamp-pools";
       let a = 0;
       lamps.forEach(([x, y, z, heading, arms], i) => {
         poles.setMatrixAt(i, m.makeTranslation(x, y, z));
@@ -110,7 +132,17 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
           o.position.set(x, y, z);
           o.rotation.set(0, heading + s * Math.PI, 0);
           o.updateMatrix();
-          armMesh.setMatrixAt(a++, o.matrix);
+          armMesh.setMatrixAt(a, o.matrix);
+          heads.setMatrixAt(a, o.matrix);
+          // rotation.y turns +x to (cos, 0, -sin): the pool sits under the head.
+          const px = x + Math.cos(heading + s * Math.PI) * ARM_REACH, pz = z - Math.sin(heading + s * Math.PI) * ARM_REACH;
+          // At the highest surface under it, so a raised footpath or median doesn't cut it off.
+          let top = groundAt(ctx, px, pz) ?? y;
+          for (let k = 0; k < 6; k++) {
+            const g = groundAt(ctx, px + Math.cos(k) * 4, pz + Math.sin(k) * 4);
+            if (g !== undefined && g < top + 0.5) top = Math.max(top, g);
+          }
+          pools.setMatrixAt(a++, m.makeTranslation(px, top + 0.03, pz));
         }
         colliders.push(world.createCollider(rapier.ColliderDesc.cylinder(POLE_H / 2, 0.12).setTranslation(x, y + POLE_H / 2, z)));
       });
@@ -132,7 +164,9 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
         colliders.push(world.createCollider(rapier.ColliderDesc.cylinder((TRUNK_H * scale) / 2, 0.22 * scale).setTranslation(x, y + (TRUNK_H * scale) / 2, z)));
       });
 
-      const all = [poles, armMesh, trunks, crowns];
+      pools.renderOrder = 1;
+      pools.visible = false;
+      const all = [poles, armMesh, heads, pools, trunks, crowns];
       for (const mesh of all) {
         mesh.matrixAutoUpdate = false;
         mesh.computeBoundingSphere();
@@ -140,6 +174,14 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
       return all;
     }
   }, [ready, data, ctx, parts, quality]);
+
+  // Lamps switch on at dusk.
+  useFrame(() => {
+    const on = Math.max(0, (nightUniform.value - 0.25) / 0.75);
+    parts.lampHead.emissiveIntensity = on * 3;
+    parts.poolMat.opacity = on * 0.32;
+    for (const mesh of meshes) if (mesh.name === "lamp-pools") mesh.visible = on > 0.01;
+  });
 
   return (
     <>

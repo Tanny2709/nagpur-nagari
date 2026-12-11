@@ -7,6 +7,7 @@ import { TRAFFIC_COUNT } from "../debug";
 import { QUALITY } from "../quality";
 import { useGame } from "../store";
 import { Traffic } from "../world/Traffic";
+import { DayNight } from "../world/DayNight";
 import { OnGround } from "../world/ground";
 import { Props } from "../world/Props";
 import { setSurfaceDetail } from "../world/materials";
@@ -28,10 +29,7 @@ export function Game() {
         gl={{ antialias: QUALITY[quality].antialias, powerPreference: "high-performance" }}
         camera={{ fov: 60, near: 0.1, far: 1500, position: [0, 6, 20] }}
       >
-        <color attach="background" args={["#f2d3a2"]} />
-        <fog attach="fog" args={["#f2d3a2", 120, QUALITY[quality].fogFar]} />
-        <hemisphereLight args={["#fff4e0", "#8a7350", 1.6]} />
-        <directionalLight position={[120, 200, 80]} intensity={2.2} color="#ffe2b8" />
+        <DayNight fogFar={QUALITY[quality].fogFar} />
         <Suspense fallback={null}>
           <Physics gravity={[0, -20, 0]} paused={!cityReady}>
             <World area={CITY_AREA} />

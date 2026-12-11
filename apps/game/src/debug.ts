@@ -2,6 +2,7 @@
 //   debug        show the performance panel (also F3 in game)
 //   traffic=N    drive N placeholder vehicles on the lane graph (M1 performance test, max 1000)
 //   at=x,z,b     start on foot at game (x, z), facing compass bearing b degrees (0 north, 90 east)
+//   time=H       start the clock at hour H (e.g. 20.5 for 8:30 pm)
 
 const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
 
@@ -10,6 +11,9 @@ const at = (params.get("at") ?? "").split(",").map(Number);
 /** Start position from ?at=, dropped from 40 m so it lands on whatever is there. */
 export const START_AT =
   at.length >= 2 && at.slice(0, 2).every(Number.isFinite) ? { x: at[0], y: 40, z: at[1], heading: Math.PI - ((at[2] || 0) * Math.PI) / 180 } : undefined;
+
+const time = Number.parseFloat(params.get("time") ?? "");
+export const START_TIME = Number.isFinite(time) ? ((time % 24) + 24) % 24 : undefined;
 
 export const TRAFFIC_COUNT = Math.max(0, Math.min(1000, Number.parseInt(params.get("traffic") ?? "0", 10) || 0));
 
