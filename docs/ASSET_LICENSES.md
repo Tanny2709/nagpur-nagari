@@ -7,6 +7,7 @@ Every third-party asset in the game gets a row here **before** it's merged. We o
 | Data | Source | Licence | Attribution | Used in |
 |---|---|---|---|---|
 | Roads, buildings, water, parks, POIs | [OpenStreetMap](https://www.openstreetmap.org) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/) | "Map data © OpenStreetMap contributors", shown on the title screen, loading screen, HUD and Credits | Map tiles |
+| Terrain elevation | [Copernicus DEM GLO-30](https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model), read from the [AWS open-data copy](https://registry.opendata.aws/copernicus-dem/) | Copernicus DEM licence (free use with attribution) | "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved", in Credits and each tile manifest. **TODO-VERIFY** exact wording (plan open item 8) | Terrain and road heights in map tiles |
 
 ## Models, textures, audio, fonts
 

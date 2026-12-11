@@ -24,3 +24,7 @@ export const SPEED = {
 export type MoveMode = "walk" | "scooter";
 
 export const OSM_CREDIT = "Map data © OpenStreetMap contributors";
+
+// TODO-VERIFY (plan open item 8): exact attribution wording required by the Copernicus DEM licence.
+export const ELEVATION_CREDIT =
+  "Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved";

@@ -1,5 +1,5 @@
 import { prefetchPlay } from "../play/load";
-import { GAME_NAME, GAME_TITLE, OSM_CREDIT } from "../config";
+import { ELEVATION_CREDIT, GAME_NAME, GAME_TITLE, OSM_CREDIT } from "../config";
 import type { Quality } from "../save";
 import { startGame, updateSettings, useGame } from "../store";
 
@@ -105,6 +105,7 @@ function CreditsPanel({ onClose }: { onClose: () => void }) {
         </a>
         .
       </p>
+      <p>{ELEVATION_CREDIT}.</p>
       <p className="hint">Third-party assets are listed in ASSET_LICENSES.md as they are added.</p>
     </Panel>
   );

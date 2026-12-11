@@ -97,7 +97,7 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
     attribution: [
       "Map data © OpenStreetMap contributors (ODbL)",
       // TODO-VERIFY: exact Copernicus attribution wording (plan TODO-VERIFY 8).
-      "Elevation: Copernicus GLO-30 DEM © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA",
+      "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved",
     ],
   };
 
