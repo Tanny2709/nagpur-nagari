@@ -15,7 +15,8 @@ interface GameStore {
   mode: MoveMode;
   nearScooter: boolean;
   fps: number;
-  mapSource?: "osm" | "procedural";
+  /** Loading state of the city tiles (citygen output). */
+  city?: { status: "loading" | "ready" | "error"; loaded: number; total: number; error?: string };
 }
 
 export const useGame = create<GameStore>(() => ({
@@ -35,7 +36,7 @@ export async function startGame(fresh: boolean) {
     await saves?.deleteGame();
   }
   await saves?.saveGame(next);
-  useGame.setState({ game: next, phase: "playing", panel: "none", mode: "walk", nearScooter: false });
+  useGame.setState({ game: next, phase: "playing", panel: "none", mode: "walk", nearScooter: false, city: undefined });
 }
 
 export async function quitToTitle() {

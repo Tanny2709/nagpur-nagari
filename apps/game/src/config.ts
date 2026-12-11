@@ -3,8 +3,11 @@
 export const GAME_TITLE = { first: "Nagpur", second: "Nagari" } as const;
 export const GAME_NAME = `${GAME_TITLE.first} ${GAME_TITLE.second}`;
 
-/** Spawn point beside the Zero Mile Stone (local metres; +x east, -z north). */
-export const SPAWN = { x: 0, y: 2, z: 10 } as const;
+/** citygen area to load (apps/game/public/city/<area>). */
+export const CITY_AREA = "m1";
+
+/** Spawn point beside the Zero Mile Stone (metres from it; +x east, -z north). */
+export const SPAWN = { x: 0, y: 3, z: 10 } as const;
 
 /** Top speeds in metres per second. */
 export const SPEED = {

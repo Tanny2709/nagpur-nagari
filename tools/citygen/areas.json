@@ -1,0 +1,19 @@
+{
+  "origin": {
+    "name": "Zero Mile Stone",
+    "lat": 21.1497877,
+    "lon": 79.0806859,
+    "source": "OSM node tagged Zero Mile Stone, read 11 Dec 2026. Game coordinates are metres from here: +x east, -z north, y up (0 = ground at this point)."
+  },
+  "tileSizeM": 250,
+  "areas": {
+    "m1": {
+      "label": "M1: 1 x 1 km around Zero Mile",
+      "halfSizeM": 500
+    },
+    "phase1": {
+      "label": "Phase 1: Sitabuldi, Dharampeth, Futala, Civil Lines, Deekshabhoomi (plan D9)",
+      "bbox": { "south": 21.125, "west": 79.03, "north": 21.17, "east": 79.095 }
+    }
+  }
+}

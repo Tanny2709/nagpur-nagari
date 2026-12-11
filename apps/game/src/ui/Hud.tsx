@@ -5,7 +5,7 @@ export function Hud() {
   const fps = useGame((s) => s.fps);
   const mode = useGame((s) => s.mode);
   const nearScooter = useGame((s) => s.nearScooter);
-  const mapSource = useGame((s) => s.mapSource);
+  const city = useGame((s) => s.city);
   return (
     <div className="hud">
       <div className="topbar">
@@ -21,10 +21,18 @@ export function Hud() {
         </div>
       )}
 
-      <div className="credit">
-        {OSM_CREDIT}
-        {mapSource === "procedural" && " · placeholder city (run pnpm osm:sitabuldi)"}
-      </div>
+      {city?.status === "loading" && (
+        <div className="prompt" role="status">
+          Loading Nagpur… {city.loaded}/{city.total}
+        </div>
+      )}
+      {city?.status === "error" && (
+        <div className="prompt error" role="alert">
+          {city.error}
+        </div>
+      )}
+
+      <div className="credit">{OSM_CREDIT}</div>
     </div>
   );
 }

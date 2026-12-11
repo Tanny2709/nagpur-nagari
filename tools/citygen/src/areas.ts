@@ -1,0 +1,42 @@
+import { readFileSync } from "node:fs";
+import { bboxAround, type Bbox, type LatLon, localRect, makeProjection, type Projection } from "./geo.ts";
+
+interface AreasFile {
+  origin: LatLon & { name: string };
+  tileSizeM: number;
+  areas: Record<string, { label: string; halfSizeM?: number; bbox?: Bbox }>;
+}
+
+export interface Area {
+  id: string;
+  label: string;
+  origin: LatLon;
+  proj: Projection;
+  tileSizeM: number;
+  /** Area to build, lat/lon. */
+  bbox: Bbox;
+  /** Area to build, local metres, snapped outward to whole tiles. */
+  rect: { minX: number; maxX: number; minY: number; maxY: number };
+}
+
+export function loadArea(id: string, file = new URL("../areas.json", import.meta.url)): Area {
+  const cfg = JSON.parse(readFileSync(file, "utf8")) as AreasFile;
+  const a = cfg.areas[id];
+  if (!a) throw new Error(`Unknown area "${id}". Known: ${Object.keys(cfg.areas).join(", ")}`);
+  const proj = makeProjection(cfg.origin);
+  const bbox = a.bbox ?? bboxAround(proj, a.halfSizeM ?? 500);
+  const r = localRect(proj, bbox);
+  const t = cfg.tileSizeM;
+  // Half a metre of tolerance: a lat/lon box's projected corners overshoot a round size by
+  // millimetres (meridian convergence), which shouldn't add a whole row of tiles.
+  const snap = (v: number, up: boolean) => (up ? Math.ceil((v - 0.5) / t) : Math.floor((v + 0.5) / t)) * t;
+  return {
+    id,
+    label: a.label,
+    origin: { lat: cfg.origin.lat, lon: cfg.origin.lon },
+    proj,
+    tileSizeM: t,
+    bbox,
+    rect: { minX: snap(r.minX, false), maxX: snap(r.maxX, true), minY: snap(r.minY, false), maxY: snap(r.maxY, true) },
+  };
+}

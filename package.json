@@ -10,9 +10,18 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "e2e": "pnpm --filter @nagari/game e2e",
-    "osm:sitabuldi": "node tools/osm/fetch-tile.mjs"
+    "citygen": "pnpm --filter @nagari/citygen citygen"
   },
   "engines": {
     "node": ">=20"
+  },
+  "pnpm": {
+    "peerDependencyRules": {
+      "ignoreMissing": [
+        "@angular/*",
+        "rxjs",
+        "zone.js"
+      ]
+    }
   }
 }

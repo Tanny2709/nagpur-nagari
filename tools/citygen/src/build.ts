@@ -1,0 +1,129 @@
+// Raw cache -> game files in apps/game/public/city/<area>/:
+//   manifest.json   tiles, hashes, sources, attribution
+//   roadgraph.json  lane graph (left-hand traffic)
+//   tiles/<i>_<j>.glb
+
+import { createHash } from "node:crypto";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Area } from "./areas.ts";
+import { writeTileGlb } from "./export/gltf.ts";
+import { REPO_ROOT, type RawData } from "./fetch.ts";
+import { emitBuildings, emitLandcover, emitTerrain, parksAndWater } from "./landcover.ts";
+import { TileSink, tileId } from "./mesh.ts";
+import { buildLaneGraph, type LaneGraph } from "./roads/lanegraph.ts";
+import { emitMarkings } from "./roads/markings.ts";
+import { buildNetwork, isRaised, type RoadNetwork } from "./roads/network.ts";
+import { emitFlat, emitRaised, emitWalls, FOOTPATH_HEIGHT_M, type GroundRegions, groundRegions, MEDIAN_HEIGHT_M } from "./roads/surfaces.ts";
+import { buildTerrain, type Terrain } from "./terrain.ts";
+
+export const OUT_ROOT = join(REPO_ROOT, "apps/game/public/city");
+
+export interface BuildResult {
+  net: RoadNetwork;
+  terrain: Terrain;
+  regions: GroundRegions;
+  graph: LaneGraph;
+  sink: TileSink;
+  manifest: Manifest;
+}
+
+export interface Manifest {
+  version: 1;
+  area: string;
+  label: string;
+  origin: { lat: number; lon: number };
+  projection: string;
+  /** Game axes: x east, y up, z = -north. Ground at the origin is y = 0. */
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  tileSize: number;
+  tiles: { id: string; i: number; j: number; url: string; bytes: number; sha256: string; triangles: number; materials: string[] }[];
+  roadgraph: { url: string; bytes: number; sha256: string };
+  source: { osmDate: string; osmTimestamp?: string; hashes: Record<string, string>; dem: string; demDatumM: number };
+  stats: Record<string, number>;
+  attribution: string[];
+}
+
+const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
+
+export async function build(area: Area, raw: RawData, opts: { write?: boolean } = {}): Promise<BuildResult> {
+  const net = buildNetwork(raw.osm, area.proj);
+  const terrain = buildTerrain(raw.dem, area.proj, area.rect);
+  const regions = groundRegions(net);
+  terrain.flattenUnder(regions.paved);
+
+  const sink = new TileSink(area.tileSizeM, area.rect);
+  emitTerrain(sink, terrain);
+  const cover = parksAndWater(raw.osm, net.osmPos);
+  emitLandcover(sink, terrain, cover, regions.paved);
+  emitFlat(sink, terrain, regions.carriageway, "asphalt", 0);
+  emitFlat(sink, terrain, regions.footpath, "footpath", FOOTPATH_HEIGHT_M);
+  emitWalls(sink, terrain, regions.footpath, "kerb", FOOTPATH_HEIGHT_M);
+  emitFlat(sink, terrain, regions.median, "median", MEDIAN_HEIGHT_M);
+  emitWalls(sink, terrain, regions.median, "kerb", MEDIAN_HEIGHT_M);
+  emitRaised(sink, terrain, net);
+  emitMarkings(sink, terrain, net);
+  const buildings = emitBuildings(sink, terrain, raw.osm, net.osmPos, cover.ways);
+
+  const graph = buildLaneGraph(net, terrain);
+  const outDir = join(OUT_ROOT, area.id);
+  const T = area.tileSizeM;
+
+  const manifest: Manifest = {
+    version: 1,
+    area: area.id,
+    label: area.label,
+    origin: area.origin,
+    projection: area.proj.def,
+    bounds: { minX: area.rect.minX, maxX: area.rect.maxX, minZ: -area.rect.maxY, maxZ: -area.rect.minY },
+    tileSize: T,
+    tiles: [],
+    roadgraph: { url: "roadgraph.json", bytes: 0, sha256: "" },
+    source: {
+      osmDate: raw.date,
+      osmTimestamp: raw.osm.osm3s?.timestamp_osm_base,
+      hashes: raw.hashes,
+      dem: raw.dem.meta.source,
+      demDatumM: Math.round(terrain.datum * 10) / 10,
+    },
+    stats: {
+      roadEdges: net.edges.filter((e) => e.p.drivable).length,
+      raisedEdges: net.edges.filter((e) => isRaised(e)).length,
+      lanes: graph.lanes.length,
+      connections: graph.connections.length,
+      signals: graph.signals.length,
+      buildings,
+    },
+    attribution: [
+      "Map data © OpenStreetMap contributors (ODbL)",
+      // TODO-VERIFY: exact Copernicus attribution wording (plan TODO-VERIFY 8).
+      "Elevation: Copernicus GLO-30 DEM © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA",
+    ],
+  };
+
+  if (opts.write !== false) {
+    rmSync(outDir, { recursive: true, force: true });
+    mkdirSync(join(outDir, "tiles"), { recursive: true });
+  }
+  let totalTris = 0;
+  let totalBytes = 0;
+  for (const key of [...sink.tiles.keys()].sort()) {
+    const t = sink.tiles.get(key)!;
+    const origin: [number, number, number] = [t.i * T, 0, -t.j * T];
+    const { glb, triangles } = await writeTileGlb(tileId(t.i, t.j), origin, t.parts);
+    const url = `tiles/${tileId(t.i, t.j)}.glb`;
+    if (opts.write !== false) writeFileSync(join(outDir, url), glb);
+    manifest.tiles.push({ id: tileId(t.i, t.j), i: t.i, j: t.j, url, bytes: glb.byteLength, sha256: sha(glb), triangles, materials: [...t.parts.keys()].sort() });
+    totalTris += triangles;
+    totalBytes += glb.byteLength;
+  }
+  const graphJson = JSON.stringify(graph);
+  manifest.roadgraph = { url: "roadgraph.json", bytes: graphJson.length, sha256: sha(graphJson) };
+  manifest.stats.triangles = totalTris;
+  manifest.stats.tileBytes = totalBytes;
+  if (opts.write !== false) {
+    writeFileSync(join(outDir, "roadgraph.json"), graphJson);
+    writeFileSync(join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2));
+  }
+  return { net, terrain, regions, graph, sink, manifest };
+}

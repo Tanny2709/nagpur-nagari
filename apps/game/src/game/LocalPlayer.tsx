@@ -47,7 +47,7 @@ export function LocalPlayer() {
     const move = readMove();
 
     // Fell through the world: put the player back at spawn.
-    if (pos.y < -20) {
+    if (pos.y < -150) {
       rb.setTranslation(spawn, true);
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
       return;
