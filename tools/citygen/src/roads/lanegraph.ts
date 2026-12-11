@@ -45,6 +45,8 @@ export interface LaneGraph {
     to: number;
   }[];
   connections: { from: number; to: number; turn: Turn }[];
+  /** Lanes that end with nowhere to go: one-way roads leaving the mapped area. Traffic despawns here. */
+  exits: number[];
   signals: { node: number; cycleS: number; allRedS: number; phases: { lanes: number[]; greenS: number; amberS: number }[] }[];
 }
 
@@ -56,7 +58,7 @@ const ALL_RED_S = 2;
 export function buildLaneGraph(net: RoadNetwork, terrain: Terrain): LaneGraph {
   const drivable = net.edges.filter((e) => e.p.drivable);
   const edgeIndex = new Map<number, number>(); // network edge id -> graph edge id
-  const g: LaneGraph = { version: 1, units: "m", trafficSide: "left", nodes: [], edges: [], lanes: [], connections: [], signals: [] };
+  const g: LaneGraph = { version: 1, units: "m", trafficSide: "left", nodes: [], edges: [], lanes: [], connections: [], exits: [], signals: [] };
 
   const usedNodes = new Set<number>();
   for (const e of drivable) {
@@ -110,10 +112,17 @@ export function buildLaneGraph(net: RoadNetwork, terrain: Terrain): LaneGraph {
   // Connections at each node.
   for (const id of usedNodes) {
     const node = net.nodes.get(id)!;
-    const here = node.edges.map((i) => net.edges[i]).filter((e) => e.p.drivable);
-    const arriving = here.map((e) => ({ e, lanes: lanesOf.get(`${e.id}:${e.to === id ? 1 : -1}`)! }));
-    const leaving = here.map((e) => ({ e, lanes: lanesOf.get(`${e.id}:${e.from === id ? 1 : -1}`)! }));
-    // A loop edge (from === to) appears with both directions; good enough for M1.
+    // A loop (a way that returns to its start, e.g. a service road round a building) is listed
+    // twice on its node; it arrives and leaves in both directions.
+    const here = [...new Set(node.edges)].map((i) => net.edges[i]).filter((e) => e.p.drivable);
+    const arriving: { e: RoadEdge; lanes: number[] }[] = [];
+    const leaving: { e: RoadEdge; lanes: number[] }[] = [];
+    for (const e of here) {
+      if (e.to === id) arriving.push({ e, lanes: lanesOf.get(`${e.id}:1`)! });
+      if (e.from === id) arriving.push({ e, lanes: lanesOf.get(`${e.id}:-1`)! });
+      if (e.from === id) leaving.push({ e, lanes: lanesOf.get(`${e.id}:1`)! });
+      if (e.to === id) leaving.push({ e, lanes: lanesOf.get(`${e.id}:-1`)! });
+    }
 
     for (const a of arriving) {
       if (!a.lanes.length) continue;
@@ -129,6 +138,7 @@ export function buildLaneGraph(net: RoadNetwork, terrain: Terrain): LaneGraph {
         // Dead end: turn around if the road is two-way.
         const back = leaving.find((l) => l.e.id === a.e.id);
         if (back?.lanes.length) for (const from of a.lanes) link(from, back.lanes[0], "uturn");
+        else g.exits.push(...a.lanes);
         continue;
       }
 

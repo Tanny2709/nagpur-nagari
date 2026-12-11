@@ -290,8 +290,8 @@
   ],
   "roadgraph": {
     "url": "roadgraph.json",
-    "bytes": 345796,
-    "sha256": "afa4b6d7d9f5b0c66f244f87aec59e3634e449fffe5b58338a81a1d0820ca222"
+    "bytes": 345897,
+    "sha256": "d8dd362f85c9171ae3a81ba07d0c39e0fa8b7ca22b322d057b0622f180c367a7"
   },
   "source": {
     "osmDate": "2026-12-11",

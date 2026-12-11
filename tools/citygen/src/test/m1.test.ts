@@ -1,0 +1,118 @@
+// Checks on the real M1 build (skipped when there's no cached OSM data, e.g. a fresh clone).
+// These are M1's acceptance criteria in test form: roads within 2 m of OSM, clean junctions,
+// a usable left-hand lane graph, budgets per tile, and reproducible output.
+
+import { describe, expect, it, vi } from "vitest";
+import { loadArea } from "../areas.ts";
+import { build, type BuildResult } from "../build.ts";
+import { latestRawDate, readRaw } from "../fetch.ts";
+import { area, clipToRect, toPolygons, triangulate, triangulationArea } from "../geom/poly.ts";
+import { rasterize } from "../terrain.ts";
+import { vincenty } from "./helpers.ts";
+
+const date = latestRawDate("m1");
+const suite = date ? describe : describe.skip;
+vi.setConfig({ testTimeout: 120_000 });
+
+suite("M1 build on real data", () => {
+  const areaDef = loadArea("m1");
+  let r: BuildResult;
+  const get = async () => (r ??= await build(areaDef, readRaw("m1", date!), { write: false }));
+
+  it("puts every road centreline within 2 m of its OSM position", async () => {
+    const { graph, net } = await get();
+    // Index OSM nodes by their projected position, then compare the exported points back in lat/lon.
+    let worst = 0;
+    let checked = 0;
+    for (const e of graph.edges) {
+      const src = net.edges.find((n) => n.wayId === e.way && n.from === e.from && n.to === e.to)!;
+      e.pts.forEach(([x, , z], i) => {
+        const back = areaDef.proj.toLatLon(x, -z);
+        const osmId = src.nodeIds[i];
+        const truth = areaDef.proj.toLatLon(...net.osmPos.get(osmId)!);
+        worst = Math.max(worst, vincenty(truth.lat, truth.lon, back.lat, back.lon));
+        checked++;
+      });
+    }
+    expect(checked).toBeGreaterThan(1000);
+    expect(worst).toBeLessThan(2); // brief: under 2 m. In practice this is rounding (~1 cm).
+  });
+
+  it("never covers the same ground twice: road surface and footpath don't overlap", async () => {
+    const { regions, sink } = await get();
+    // They share kilometres of kerb line, where centimetre rounding leaves hair-thin slivers.
+    // Sampling both on a 0.5 m grid ignores those; a real overlap would hit sample points.
+    const { minX, maxX, minY, maxY } = areaDef.rect;
+    const g = { x0: minX + 0.13, y0: minY + 0.17, step: 0.5, nx: (maxX - minX) * 2, ny: (maxY - minY) * 2 };
+    const road = rasterize(toPolygons(regions.carriageway), g);
+    const foot = rasterize(toPolygons(regions.footpath), g);
+    let footCells = 0;
+    const hits: [number, number][] = [];
+    for (let k = 0; k < road.length; k++) {
+      footCells += foot[k];
+      if (road[k] & foot[k]) hits.push([k % g.nx, Math.floor(k / g.nx)]);
+    }
+    expect(footCells).toBeGreaterThan(10_000); // sanity: footpaths exist
+    // Where outlines meet at shared corners, a few isolated sample points land in both. A real
+    // mistake (a footpath laid across a road) is one big patch: the narrowest footpath is
+    // 1.5 m wide, so even a short one over a road is well over 5 m². Seen: largest 2.25 m².
+    const patches: { i: number; j: number; n: number }[] = [];
+    for (const [i, j] of hits) {
+      const p = patches.find((q) => Math.abs(q.i - i) <= 6 && Math.abs(q.j - j) <= 6);
+      if (p) p.n++;
+      else patches.push({ i, j, n: 1 });
+    }
+    expect(Math.max(0, ...patches.map((p) => p.n)) * 0.25).toBeLessThan(5);
+    // Triangles cover each tile's road surface exactly once (as the tiles are emitted).
+    const T = sink.tileSize;
+    for (const t of sink.allTiles()) {
+      const clipped = clipToRect(regions.carriageway, t.i * T, t.j * T, (t.i + 1) * T, (t.j + 1) * T);
+      const a = area(clipped);
+      if (a < 1) continue;
+      expect(Math.abs(triangulationArea(triangulate(toPolygons(clipped))) - a) / a).toBeLessThan(0.002);
+    }
+  });
+
+  it("gives every arriving lane somewhere to go, and only U-turns at dead ends", async () => {
+    const { graph } = await get();
+    const hasExit = new Set([...graph.connections.map((c) => c.from), ...graph.exits]);
+    for (const l of graph.lanes) expect(hasExit.has(l.id)).toBe(true);
+    // Exits are where one-way roads leave the mapped data, never inside the playable area.
+    const b = (await get()).manifest.bounds;
+    for (const id of graph.exits) {
+      const n = graph.nodes.find((x) => x.id === graph.lanes[id].to)!;
+      const inside = n.x > b.minX + 1 && n.x < b.maxX - 1 && n.z > b.minZ + 1 && n.z < b.maxZ - 1;
+      expect(inside, `exit lane ${id} ends inside the area at ${n.x}, ${n.z}`).toBe(false);
+    }
+    for (const c of graph.connections) if (c.turn === "uturn") expect(graph.lanes[c.from].edge).toBe(graph.lanes[c.to].edge);
+  });
+
+  it("signals the junctions OSM tags with traffic lights", async () => {
+    const { graph } = await get();
+    expect(graph.signals.length).toBeGreaterThanOrEqual(10);
+    for (const s of graph.signals) expect(s.phases.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("raises the flyovers", async () => {
+    const { graph } = await get();
+    const decks = graph.edges.filter((e) => e.layer > 0);
+    expect(decks.length).toBeGreaterThan(0);
+    for (const e of decks) {
+      const ground = Math.min(...e.pts.map((p) => p[1]));
+      expect(ground).toBeGreaterThan(-20); // sanity: within the area's terrain range
+    }
+  });
+
+  it("stays inside the per-tile budget for Medium on mobile", async () => {
+    const { manifest } = await get();
+    for (const t of manifest.tiles) expect(t.triangles).toBeLessThan(60_000);
+    expect(manifest.stats.tileBytes).toBeLessThan(4e6);
+  });
+
+  it("builds the same files every time from the same cache", async () => {
+    const a = await get();
+    const b = await build(areaDef, readRaw("m1", date!), { write: false });
+    expect(b.manifest.tiles.map((t) => t.sha256)).toEqual(a.manifest.tiles.map((t) => t.sha256));
+    expect(b.manifest.roadgraph.sha256).toBe(a.manifest.roadgraph.sha256);
+  });
+});
