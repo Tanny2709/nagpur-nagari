@@ -71,9 +71,9 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
   emitRaised(sink, terrain, net);
   emitMarkings(sink, terrain, net);
   const { footprints, stats: buildingStats } = collectBuildings(raw, area.proj, net.osmPos, cover.ways, regions.paved, area.landmarks);
-  const { buildings, shopWalls } = emitBuildings(sink, terrain, footprints, net.edges);
+  const { buildings, shopWalls, roof } = emitBuildings(sink, terrain, footprints, net.edges);
 
-  const props = placeProps(net, regions, footprints, cover, area.rect, area.landmarks, raw.landcover && { ...raw.landcover, proj: area.proj });
+  const props = { ...placeProps(net, regions, footprints, cover, area.rect, area.landmarks, raw.landcover && { ...raw.landcover, proj: area.proj }), ...roof };
   const graph = buildLaneGraph(net, terrain);
   const outDir = join(OUT_ROOT, area.id);
   const T = area.tileSizeM;
@@ -113,6 +113,8 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
       streetLights: props.lamps.length / 4,
       utilityPoles: props.poles.length / 3,
       wireSpans: props.wires.length / 2,
+      roofTanks: roof.tanks.length / 4,
+      stairRooms: roof.stairs.length / 7,
     },
     attribution: [
       "Map data © OpenStreetMap contributors (ODbL)",

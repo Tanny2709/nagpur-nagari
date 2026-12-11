@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { loadArea } from "../areas.ts";
 import { build, type BuildResult } from "../build.ts";
 import { latestRawDate, readRaw } from "../fetch.ts";
-import { area, clipToRect, difference, intersect, pointInRegion, regionFromRings, toPolygons, triangulate, triangulationArea, union } from "../geom/poly.ts";
+import { area, clipToRect, difference, intersect, pointInRegion, pointInRing, regionFromRings, toPolygons, triangulate, triangulationArea, union } from "../geom/poly.ts";
 import { groundRegions } from "../roads/surfaces.ts";
 import { rasterize } from "../terrain.ts";
 import { vincenty } from "./helpers.ts";
@@ -165,6 +165,20 @@ suite("M1 build on real data", () => {
       expect(a).not.toBe(b);
       expect(Math.max(a, b)).toBeLessThan(n);
       expect(Math.hypot(props.poles[a * 3] - props.poles[b * 3], props.poles[a * 3 + 1] - props.poles[b * 3 + 1])).toBeLessThanOrEqual(75);
+    }
+  });
+
+  it("puts water tanks and stair rooms on roofs, at roof height", async () => {
+    const { props, footprints, terrain } = await get();
+    const tanks = props.tanks ?? [];
+    expect(tanks.length / 4).toBeGreaterThan(200);
+    expect((props.stairs ?? []).length / 7).toBeGreaterThan(50);
+    for (let k = 0; k < tanks.length; k += 4) {
+      const p: [number, number] = [tanks[k], -tanks[k + 2]];
+      const home = footprints.find((f) => f.polys.some((poly) => pointInRing(p, poly.outer)));
+      expect(home).toBeDefined();
+      // On a roof (buildings are 3 m or more, measured from the lowest ground under them), not on the ground.
+      expect(tanks[k + 1] - terrain.groundAt(p[0], p[1])).toBeGreaterThan(1.5);
     }
   });
 

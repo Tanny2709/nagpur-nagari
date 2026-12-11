@@ -21,6 +21,9 @@ export interface PropsFile {
   /** [x, z, heading] per utility pole, and [a, b] pole pairs joined by wires (absent before M2). */
   poles?: number[];
   wires?: number[];
+  /** Rooftop water tanks [x, y, z, scale] and stair rooms [x, y, z, w, d, h, rotY], y included. */
+  tanks?: number[];
+  stairs?: number[];
 }
 
 const UTILITY_POLE_H = 8;
@@ -78,7 +81,11 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     ]);
     const trunk = new CylinderGeometry(0.13, 0.2, TRUNK_H, 5, 1, true).translate(0, TRUNK_H / 2, 0);
     const crown = new IcosahedronGeometry(1, 0);
-    return { metal, bark, leaves, lampHead, poolMat, concrete, wireMat, pole, arm, head, pool, utilityPole, trunk, crown };
+    const tankMat = new MeshStandardMaterial({ color: "#232323", roughness: 0.55 });
+    const plaster = new MeshStandardMaterial({ color: "#c9c0ae", roughness: 0.95 });
+    const tank = new CylinderGeometry(0.55, 0.55, 1.15, 10).translate(0, 0.58, 0);
+    const box = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    return { metal, bark, leaves, lampHead, poolMat, concrete, wireMat, tankMat, plaster, pole, arm, head, pool, utilityPole, tank, box, trunk, crown };
   }, []);
   useEffect(() => () => Object.values(parts).forEach((p) => p.dispose()), [parts]);
 
@@ -228,7 +235,28 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
 
       pools.renderOrder = 1;
       pools.visible = false;
-      const all = [poles, armMesh, heads, pools, utilityMesh, trunks, crowns];
+      // Roofs: heights come from citygen, so no raycasts.
+      const tankData = data.tanks ?? [];
+      const tanks = new InstancedMesh(parts.tank, parts.tankMat, tankData.length / 4);
+      for (let k = 0, i = 0; k < tankData.length; k += 4, i++) {
+        o.position.set(tankData[k], tankData[k + 1], tankData[k + 2]);
+        o.rotation.set(0, 0, 0);
+        o.scale.setScalar(tankData[k + 3]);
+        o.updateMatrix();
+        tanks.setMatrixAt(i, o.matrix);
+      }
+      const stairData = data.stairs ?? [];
+      const stairs = new InstancedMesh(parts.box, parts.plaster, stairData.length / 7);
+      for (let k = 0, i = 0; k < stairData.length; k += 7, i++) {
+        const [x, y, z, w, d, h, rot] = stairData.slice(k, k + 7);
+        o.position.set(x, y, z);
+        o.rotation.set(0, rot, 0);
+        o.scale.set(w, h, d);
+        o.updateMatrix();
+        stairs.setMatrixAt(i, o.matrix);
+      }
+
+      const all = [poles, armMesh, heads, pools, utilityMesh, tanks, stairs, trunks, crowns];
       for (const mesh of all) {
         mesh.matrixAutoUpdate = false;
         mesh.computeBoundingSphere();

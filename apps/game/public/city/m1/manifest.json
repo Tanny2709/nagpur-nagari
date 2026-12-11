@@ -20,8 +20,8 @@
       "i": -1,
       "j": -1,
       "url": "tiles/-1_-1.glb",
-      "bytes": 73864,
-      "sha256": "f92f363e9a205d3165ad9160f1bb8c3ba01d5668404a5dee511cb6b7abe56d31",
+      "bytes": 74808,
+      "sha256": "e6f8a101deffaa05b76912b24c63f3871415a5118d89341d27d94a967f0c5d17",
       "triangles": 10177,
       "materials": [
         "asphalt",
@@ -39,8 +39,8 @@
       "i": -1,
       "j": -2,
       "url": "tiles/-1_-2.glb",
-      "bytes": 46880,
-      "sha256": "0ec9514d5f09efeabeab3d468774f7fc05b953f4bf9e2e1e8e099616ded18de4",
+      "bytes": 47560,
+      "sha256": "2bcd83270837664ea5647211651f612f1c3557e1b3a1cba87343660887e4c679",
       "triangles": 8687,
       "materials": [
         "asphalt",
@@ -53,8 +53,8 @@
       "i": -1,
       "j": 0,
       "url": "tiles/-1_0.glb",
-      "bytes": 89800,
-      "sha256": "12f48e955af1156898096f3621f572618852985e2887dcf176f341558f6d6242",
+      "bytes": 90776,
+      "sha256": "3b2c42f70436ef0c920913de5e9108ae186821e6901bd96d4a228eaaced471ec",
       "triangles": 11732,
       "materials": [
         "asphalt",
@@ -72,8 +72,8 @@
       "i": -1,
       "j": 1,
       "url": "tiles/-1_1.glb",
-      "bytes": 90920,
-      "sha256": "799f5fb8bf84e480a26e413724e5f2928011bfb82183d92182b223126de04f73",
+      "bytes": 91692,
+      "sha256": "5902517c099cf9376753bc8b5054646cb99f191230689656d9d1ef33a8f6e32c",
       "triangles": 12761,
       "materials": [
         "asphalt",
@@ -90,8 +90,8 @@
       "i": -2,
       "j": -1,
       "url": "tiles/-2_-1.glb",
-      "bytes": 88592,
-      "sha256": "6ac54251177dfd71dd0c7f67dc001e5d79e9d3091e561fb4555c855f800b373b",
+      "bytes": 89976,
+      "sha256": "72345738407f047d5b9a892a55f8ce868f1437800379b1144637087b9978c7ef",
       "triangles": 11460,
       "materials": [
         "asphalt",
@@ -109,8 +109,8 @@
       "i": -2,
       "j": -2,
       "url": "tiles/-2_-2.glb",
-      "bytes": 49320,
-      "sha256": "a0ea25349a1976c36c9abf19fa34f4b17318fc87d28d53b8c0246924ca75b3d8",
+      "bytes": 50056,
+      "sha256": "a65df71a5bd3eb1b0800b4e756722f245e912eb9fefa014fefa42790c2ed2653",
       "triangles": 8675,
       "materials": [
         "asphalt",
@@ -124,8 +124,8 @@
       "i": -2,
       "j": 0,
       "url": "tiles/-2_0.glb",
-      "bytes": 78916,
-      "sha256": "b3f3d9bb1b08c526e97dbc9bcabcd1c17484cbea508443030d249a4d47a550cc",
+      "bytes": 80324,
+      "sha256": "2ac550d43ae4b176e00b54dec22aab911ff00667c89cafcfc7a0f3a1e0864224",
       "triangles": 10795,
       "materials": [
         "asphalt",
@@ -142,8 +142,8 @@
       "i": -2,
       "j": 1,
       "url": "tiles/-2_1.glb",
-      "bytes": 81996,
-      "sha256": "e641202c08ab8e4a37558861be00acb7ef33cf48ec1255de42a7d8df5d0cd048",
+      "bytes": 83244,
+      "sha256": "4c3b980a5ef539c97fa9bcd7d19c9e76dc257d8da64880ff304ed288c6dcf596",
       "triangles": 11320,
       "materials": [
         "asphalt",
@@ -160,8 +160,8 @@
       "i": 0,
       "j": -1,
       "url": "tiles/0_-1.glb",
-      "bytes": 56708,
-      "sha256": "c31dd59262bf8d44a22272b63a8a0a23eb52eca04e105cf80e4bd2f89343876c",
+      "bytes": 57152,
+      "sha256": "e79b2e640105abdb407dd8ac3ed5b87b5901d72080092b4db18b7d5d6f97aa5f",
       "triangles": 9095,
       "materials": [
         "asphalt",
@@ -178,8 +178,8 @@
       "i": 0,
       "j": -2,
       "url": "tiles/0_-2.glb",
-      "bytes": 159400,
-      "sha256": "35d9f5b38fca9e0cdc0be06b628fc5d91ffbf30297a2a755d49193f267490010",
+      "bytes": 162084,
+      "sha256": "bbfef2eddf7df9a949b2e3fa1f81da32daa0656e09628155e559efa8429e56c2",
       "triangles": 16225,
       "materials": [
         "asphalt",
@@ -198,8 +198,8 @@
       "i": 0,
       "j": 0,
       "url": "tiles/0_0.glb",
-      "bytes": 62124,
-      "sha256": "a8cf375179da744a4dc44a5b730d463fdc83d7f90dc3a0058cf9f6cca160cab6",
+      "bytes": 62608,
+      "sha256": "65bc10ff9130ae9aaf66c443921ac0209cf98898b02f214570f50ca547a16da5",
       "triangles": 9633,
       "materials": [
         "asphalt",
@@ -217,8 +217,8 @@
       "i": 0,
       "j": 1,
       "url": "tiles/0_1.glb",
-      "bytes": 94856,
-      "sha256": "9a2825af586b2f0668be69f871c9f0c56b76eac4c0a6353c227d314dd81bdbbf",
+      "bytes": 95296,
+      "sha256": "6f5628be289cd2c44bb92d9c641c9cbb5b2fa9d47035ff925ff87561343b9bf7",
       "triangles": 12463,
       "materials": [
         "asphalt",
@@ -238,8 +238,8 @@
       "i": 1,
       "j": -1,
       "url": "tiles/1_-1.glb",
-      "bytes": 45732,
-      "sha256": "b9a28094c1d8ed41ac59d0ef0fe9a6b77cb41824f27392bd53d315aa224cfd72",
+      "bytes": 46308,
+      "sha256": "035583483e1257b6f0422800b5321c484e42c55910dceb693ff78dc684b0ed8c",
       "triangles": 8430,
       "materials": [
         "asphalt",
@@ -252,8 +252,8 @@
       "i": 1,
       "j": -2,
       "url": "tiles/1_-2.glb",
-      "bytes": 111236,
-      "sha256": "39b0de933696f78aeddc7191ed424085690611ee9c353cdffe1a8fdb57887d04",
+      "bytes": 114356,
+      "sha256": "2e644f8840e6e901d158b69a43e943807b149b66af585a01fc756e629d3a9ad6",
       "triangles": 12395,
       "materials": [
         "asphalt",
@@ -270,8 +270,8 @@
       "i": 1,
       "j": 0,
       "url": "tiles/1_0.glb",
-      "bytes": 48072,
-      "sha256": "a5ba9cd9613cf406b1ad6eb0152c2110da06d5a9869cedf6bfea840b1cd03e55",
+      "bytes": 48608,
+      "sha256": "01e4ce2622ffbafe03083f2ec22bee7796c7d842bd0223c2c1ebaf3d903efc89",
       "triangles": 8577,
       "materials": [
         "asphalt",
@@ -285,8 +285,8 @@
       "i": 1,
       "j": 1,
       "url": "tiles/1_1.glb",
-      "bytes": 109084,
-      "sha256": "9a4b5ac89725974ac8eda60f42f127c292faf9b5d3b10230e9685a877178852b",
+      "bytes": 109796,
+      "sha256": "b935c5b9b5537df98fabccd1d55315322e00ebf0fb5a09e9a2b4da904d01c7a5",
       "triangles": 12698,
       "materials": [
         "asphalt",
@@ -338,8 +338,10 @@
     "streetLights": 193,
     "utilityPoles": 153,
     "wireSpans": 140,
+    "roofTanks": 635,
+    "stairRooms": 221,
     "triangles": 175123,
-    "tileBytes": 1287500
+    "tileBytes": 1304644
   },
   "attribution": [
     "Map data © OpenStreetMap contributors (ODbL)",
@@ -350,7 +352,7 @@
   ],
   "props": {
     "url": "props.json",
-    "bytes": 90096,
-    "sha256": "2faaf8e96a75e7133631bacb9d2522ea64fb88f44785ab5feec56df7e927f1b0"
+    "bytes": 113456,
+    "sha256": "a1c46dfa4322809e6ed36501dcecaf6192c9f373ed03e22fce11fed53b99a6d0"
   }
 }

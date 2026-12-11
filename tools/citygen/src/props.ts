@@ -100,6 +100,9 @@ export interface Props {
   poles: number[];
   /** Flat [a, b] pole indices joined by overhead wires. */
   wires: number[];
+  /** Rooftop water tanks and stair rooms (buildings.ts RoofProps). */
+  tanks?: number[];
+  stairs?: number[];
 }
 
 /** Points every `step` metres along a polyline, with the direction there. */

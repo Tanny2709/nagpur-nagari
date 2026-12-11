@@ -70,6 +70,17 @@ const SHOP_SETBACK_M = 6;
 const NEIGHBOUR_M = 60;
 const PAVED_CELL_M = 50;
 
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const polyArea = (p: Polygon) => Math.abs(signedArea(p.outer)) - p.holes.reduce((a, h) => a + Math.abs(signedArea(h)), 0);
+function signedArea(r: Ring): number {
+  let a = 0;
+  for (let k = 0; k < r.length; k++) {
+    const p = r[k], q = r[(k + 1) % r.length];
+    a += p[0] * q[1] - q[0] * p[1];
+  }
+  return a / 2;
+}
+
 /** Lime-washed off-white for places of worship. */
 const WORSHIP_COLOUR: [number, number, number] = [0.96, 0.94, 0.88];
 
@@ -365,7 +376,39 @@ export function shopFrontage(edges: RoadEdge[], streets: ReadonlySet<string> = S
   };
 }
 
-export function emitBuildings(sink: TileSink, terrain: Terrain, footprints: Footprint[], roads: RoadEdge[]): { buildings: number; shopWalls: number } {
+/** Things on flat roofs, in game coordinates (x, y, z = -north), for the game to instance. */
+export interface RoofProps {
+  /** [x, y, z, scale] per black plastic water tank. */
+  tanks: number[];
+  /** [x, y, z, width, depth, height, rotationY] per stair room (the box over the staircase). */
+  stairs: number[];
+}
+
+/** Flat-roof parapet: walls carry on this far above the roof. */
+const PARAPET_M = 0.9;
+
+/** Points inside the footprint at least `inset` from every wall, from a jittered grid. */
+function roofSpots(poly: Polygon, inset: number, seed: number): XY[] {
+  const xs = poly.outer.map((p) => p[0]), ys = poly.outer.map((p) => p[1]);
+  const out: XY[] = [];
+  const step = 2.5;
+  for (let x = Math.min(...xs) + inset; x <= Math.max(...xs) - inset; x += step)
+    for (let y = Math.min(...ys) + inset; y <= Math.max(...ys) - inset; y += step) {
+      const p: XY = [x + (hash01(seed + x * 31 + y * 17) - 0.5), y + (hash01(seed + x * 7 + y * 53) - 0.5)];
+      if (!pointInRing(p, poly.outer) || poly.holes.some((h) => pointInRing(p, h))) continue;
+      if ([poly.outer, ...poly.holes].some((r) => distanceToRing(p, r) < inset)) continue;
+      out.push(p);
+    }
+  return out;
+}
+
+export function emitBuildings(
+  sink: TileSink,
+  terrain: Terrain,
+  footprints: Footprint[],
+  roads: RoadEdge[],
+): { buildings: number; shopWalls: number; roof: RoofProps } {
+  const roofProps: RoofProps = { tanks: [], stairs: [] };
   const facesShopStreet = shopFrontage(roads);
   const facesAnyStreet = shopFrontage(roads, ANY_STREET);
   let count = 0;
@@ -386,6 +429,9 @@ export function emitBuildings(sink: TileSink, terrain: Terrain, footprints: Foot
     const storeys = Math.max(1, Math.round(f.height / STOREY_M));
     const seed = hash01(f.seed + 13);
     const smallHome = ["house", "hut", "shed", "garage", "garages", "roof"].includes(f.tags?.building ?? "");
+    // Flat concrete roofs with a parapet; the walls simply carry on above the roof (they are
+    // double-sided, so the inside of the parapet needs no extra triangles).
+    const wallTop = smallHome ? top : top + PARAPET_M;
     for (const poly of f.polys)
       for (const r of [poly.outer, ...poly.holes])
         for (let k = 0; k < r.length; k++) {
@@ -411,8 +457,8 @@ export function emitBuildings(sink: TileSink, terrain: Terrain, footprints: Foot
           const fac = (u: number, y: number): [number, number, number, number] => [u / 256, Math.max(0, (y - ground) / (f.height / storeys)) / 64, seed, kind / 4];
           const v0 = b.vertex(...toGame(p[0], p[1], base), color, fac(up, base));
           const v1 = b.vertex(...toGame(q[0], q[1], base), color, fac(uq, base));
-          const v2 = b.vertex(...toGame(q[0], q[1], top), color, fac(uq, top));
-          const v3 = b.vertex(...toGame(p[0], p[1], top), color, fac(up, top));
+          const v2 = b.vertex(...toGame(q[0], q[1], wallTop), color, fac(uq, wallTop));
+          const v3 = b.vertex(...toGame(p[0], p[1], wallTop), color, fac(up, wallTop));
           b.tri(v0, v1, v2);
           b.tri(v0, v2, v3);
         }
@@ -421,6 +467,38 @@ export function emitBuildings(sink: TileSink, terrain: Terrain, footprints: Foot
     const start = b.pos.length / 3;
     for (let k = 0; k < roof.xy.length; k += 2) b.vertex(...toGame(roof.xy[k], roof.xy[k + 1], top), roofColor, [0, 0, seed, 0]);
     for (let k = 0; k < roof.indices.length; k += 3) b.triUp(start + roof.indices[k], start + roof.indices[k + 1], start + roof.indices[k + 2]);
+
+    // Water tanks on most flat roofs, and a stair room on bigger buildings of 2+ storeys.
+    if (smallHome || f.worship) continue;
+    const main = f.polys.reduce((a, p) => (polyArea(p) > polyArea(a) ? p : a));
+    const roofArea = polyArea(main);
+    if (roofArea < 40) continue;
+    const spots = roofSpots(main, 1.4, f.seed);
+    if (!spots.length) continue;
+    const pick = (salt: number) => spots[Math.floor(hash01(f.seed + salt) * spots.length)];
+    const used: XY[] = [];
+    if (storeys >= 2 && roofArea >= 80 && hash01(f.seed + 41) < 0.65) {
+      const at = pick(43);
+      used.push(at);
+      // Square to the building's longest wall.
+      let best = 0, angle = 0;
+      for (let k = 0; k < main.outer.length; k++) {
+        const a = main.outer[k], c = main.outer[(k + 1) % main.outer.length];
+        const l = Math.hypot(c[0] - a[0], c[1] - a[1]);
+        if (l > best) [best, angle] = [l, Math.atan2(c[1] - a[1], c[0] - a[0])];
+      }
+      const [gx, gy, gz] = toGame(at[0], at[1], top);
+      roofProps.stairs.push(r2(gx), r2(gy), r2(gz), 3, 3.6, 2.6, r2(angle));
+    }
+    const tanks = roofArea > 200 ? 2 : 1;
+    for (let t = 0; t < tanks && hash01(f.seed + 50 + t) < 0.85; t++) {
+      const at = pick(60 + t * 7);
+      if (used.some((u) => Math.hypot(u[0] - at[0], u[1] - at[1]) < 3.2)) continue;
+      used.push(at);
+      // On the stair room's roof would be more typical; on the main roof is close enough.
+      const [gx, gy, gz] = toGame(at[0], at[1], top);
+      roofProps.tanks.push(r2(gx), r2(gy), r2(gz), r2(0.85 + 0.4 * hash01(f.seed + 70 + t)));
+    }
   }
-  return { buildings: count, shopWalls };
+  return { buildings: count, shopWalls, roof: roofProps };
 }
