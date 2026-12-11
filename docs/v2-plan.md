@@ -24,7 +24,7 @@
 | D6 | **Name on the title screen** | Keep "Nagpur Nagari" as the working title, set in one config value, until you pick the public name | It appears on the title screen, loading screen and credits |
 | D7 | **Google Photorealistic 3D Tiles backdrop** | Leave it out of this plan. It's paid per use, and its terms ban caching, which conflicts with offline tile caching. We can revisit after M6 behind a flag | Paid API |
 | D9 | **Phase 1 bounding box** | Widen it to **lat 21.125–21.170, lon 79.030–79.095**, which takes in Deekshabhoomi and the whole of Futala Lake (about 4.4 × 6.7 km). Or keep the box and move Deekshabhoomi to Phase 2 | The brief's box leaves out one M6 landmark and cuts through another (TODO-VERIFY 1) |
-| D8 | **How we commit** | One branch per milestone, small commits, each milestone merged to `main` after your review | The repo has no commits yet |
+| D8 | **How we commit** | All work goes straight onto `main`, with no feature branches (changed at your request on 11 Dec 2026). Small commits, and a review stop at the end of each milestone. Optional `m1`, `m2`… tags mark approved milestones | Keeps history simple for a solo project |
 
 ## Architecture
 
