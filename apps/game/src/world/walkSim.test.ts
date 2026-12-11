@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { RoadGraph } from "./trafficSim";
-import { type TrafficView, type WalkGraph, WalkKind, WalkSim } from "./walkSim";
+import { type TrafficView, type WalkGraph, WalkKind, WalkSim, PEOPLE_DRAW_M } from "./walkSim";
 
 // A footpath (0 -> 1), a crossing over road edge 0 at junction 7 (1 -> 2), and a footpath on
 // the far side (2 -> 3).
@@ -118,5 +118,38 @@ describe("WalkSim", () => {
     }
     // Recycling keeps the people round the observer.
     expect(near).toBeGreaterThan(150);
+  });
+
+  it("never brings anyone in where the camera can see them", () => {
+    const g = JSON.parse(readFileSync(new URL("../../public/city/m1/walkgraph.json", import.meta.url), "utf8")) as WalkGraph;
+    const road = JSON.parse(readFileSync(new URL("../../public/city/m1/roadgraph.json", import.meta.url), "utf8")) as RoadGraph;
+    const sim = new WalkSim(g, road, 200, 6);
+    // The camera walks south down the middle of the area, looking where it goes.
+    const obs = { x: 0, z: -400, fx: 0, fz: 1 };
+    sim.step(0.05, obs); // the first step places everyone round the observer (before the game shows)
+    const p = { x: 0, y: 0, z: 0, heading: 0 };
+    let fresh = 0, shown = 0;
+    for (let k = 0; k < 90 * 20; k++) {
+      obs.z += 1.5 * 0.05;
+      const before = [...sim.walkers];
+      sim.step(0.05, obs);
+      for (let i = 0; i < sim.walkers.length; i++) {
+        if (sim.walkers[i] === before[i]) continue;
+        fresh++;
+        sim.pose(i, p);
+        const dx = p.x - obs.x, dz = p.z - obs.z, d = Math.hypot(dx, dz);
+        const ahead = (dx * obs.fx + dz * obs.fz) / d;
+        // In front (within 100 degrees of the view direction) only past the draw distance.
+        if (ahead > -0.2 && d < PEOPLE_DRAW_M) shown++;
+      }
+    }
+    expect(fresh).toBeGreaterThan(20);
+    expect(shown).toBe(0);
+    let drawn = 0;
+    for (let i = 0; i < sim.walkers.length; i++) {
+      sim.pose(i, p);
+      if (Math.hypot(p.x - obs.x, p.z - obs.z) < PEOPLE_DRAW_M) drawn++;
+    }
+    expect(drawn).toBeGreaterThan(80); // and the streets round the player stay busy
   });
 });

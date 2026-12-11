@@ -27,7 +27,11 @@ const SPAWN_WEIGHT: Record<number, number> = { 0: 1, 1: 0, 2: 0, 3: 0.8, 4: 0.6 
 /** Chance of taking a crossing, relative to 1 for any other way on. */
 const CROSS_PREFERENCE = 0.35;
 const ACTIVE_M = 160;
-const SPAWN_HIDDEN_M = 70;
+/** People are drawn out to this distance, fading (shrinking) over the last PEOPLE_FADE_M. */
+export const PEOPLE_DRAW_M = 120;
+export const PEOPLE_FADE_M = 20;
+/** New walkers appear behind the camera at least this far off, or ahead beyond the draw distance. */
+const SPAWN_BEHIND_M = 15;
 /** A gap in traffic: no moving vehicle this close to the crossing. */
 const GAP_M = 22;
 
@@ -136,18 +140,15 @@ export class WalkSim {
       if (this.rand() * 1.0001 > (SPAWN_WEIGHT[kind] ?? 0)) continue;
       if (this.len[link] < 2) continue;
       if (obs) {
+        // Quick reject on the link's middle, before placing anyone on it.
         const [x, z] = this.mid[link];
-        const dx = x - obs.x, dz = z - obs.z, d = Math.hypot(dx, dz);
-        if (d > ACTIVE_M && attempt < 35) continue;
-        const behind = (dx * obs.fx + dz * obs.fz) / (d || 1) < -0.2;
-        if (hidden && d < SPAWN_HIDDEN_M && !behind && attempt < 35) continue;
+        if (Math.hypot(x - obs.x, z - obs.z) > ACTIVE_M + this.len[link] / 2 && attempt < 35) continue;
       }
-      const speed = 1.05 + 0.45 * this.rand();
-      return {
+      const w: Walker = {
         link,
         dir: this.rand() < 0.5 ? 1 : -1,
         s: this.rand() * this.len[link],
-        speed,
+        speed: 1.05 + 0.45 * this.rand(),
         lateral: this.rand() * 2 - 1,
         wait: 0,
         patience: 0,
@@ -156,6 +157,16 @@ export class WalkSim {
         look: this.rand() < 0.45 ? 1 : 0,
         dodge: 0,
       };
+      if (obs && hidden) {
+        // Never in sight: someone appearing from nothing on screen would give the game away.
+        const p = this.scratch;
+        this.poseOf(w, p);
+        const dx = p.x - obs.x, dz = p.z - obs.z, d = Math.hypot(dx, dz);
+        const behind = (dx * obs.fx + dz * obs.fz) / (d || 1) < -0.2;
+        if (behind ? d < SPAWN_BEHIND_M : d < PEOPLE_DRAW_M + 5) continue;
+        if (d > ACTIVE_M && attempt < 35) continue;
+      }
+      return w;
     }
     return undefined;
   }
@@ -280,7 +291,10 @@ export class WalkSim {
 
   /** Position on the ground and heading (radians about +y, 0 = facing -z) of walker i. */
   pose(i: number, out: { x: number; y: number; z: number; heading: number }) {
-    const w = this.walkers[i];
+    this.poseOf(this.walkers[i], out);
+  }
+
+  private poseOf(w: Walker, out: { x: number; y: number; z: number; heading: number }) {
     const pts = this.g.links[w.link].pts;
     const cum = this.cum[w.link];
     const s = Math.max(0, Math.min(this.len[w.link], w.s));

@@ -9,7 +9,7 @@ import { playerPose } from "../game/LocalPlayer";
 import { LOWERS, PEOPLE_MODELS, peopleMaterial, TOPS } from "./peopleModels";
 import { street } from "./streetState";
 import type { RoadGraph } from "./trafficSim";
-import { type WalkGraph, type WalkObserver, WalkSim } from "./walkSim";
+import { type WalkGraph, type WalkObserver, WalkSim, PEOPLE_DRAW_M, PEOPLE_FADE_M } from "./walkSim";
 
 export function Pedestrians({ area, count }: { area: string; count: number }) {
   const [sim, setSim] = useState<WalkSim>();
@@ -90,7 +90,9 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
     for (let i = 0; i < sim.walkers.length; i++) {
       const w = sim.walkers[i];
       sim.pose(i, pose);
-      const s = crowd.scale[i];
+      // Fade out (shrink) towards the draw distance, so no one pops in or out.
+      const d = Math.hypot(pose.x - camera.position.x, pose.z - camera.position.z);
+      const s = crowd.scale[i] * Math.max(1e-4, Math.min(1, (PEOPLE_DRAW_M - d) / PEOPLE_FADE_M));
       dummy.position.set(pose.x, pose.y, pose.z);
       dummy.rotation.set(0, pose.heading, 0);
       dummy.scale.set(s, s, s);
