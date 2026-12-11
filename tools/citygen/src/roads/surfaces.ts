@@ -23,6 +23,14 @@ import { cumulative, isRaised, type RoadEdge, type RoadNetwork, setbacks } from 
 
 /** Kerb corner radius at junctions, metres. */
 export const KERB_RADIUS_M = 4;
+/**
+ * Furthest a kerb fillet reaches along a road from the corner. At sharp corners the radius
+ * shrinks to keep within it: a full 4 m arc at 30 degrees would run 15 m out along a road
+ * assumed straight, and on a curved road stick out as a thin spike.
+ */
+const FILLET_REACH_M = 6;
+/** Fillets overlap the roads by this much so the union has no cracks. */
+const FILLET_OVERLAP_M = 0.1;
 export const FOOTPATH_HEIGHT_M = 0.15;
 export const MEDIAN_HEIGHT_M = 0.25;
 const DECK_THICKNESS_M = 1.2;
@@ -94,11 +102,11 @@ export function groundRegions(net: RoadNetwork): GroundRegions {
 
 /**
  * Kerb corners: at each junction, between each pair of neighbouring roads, the corner between
- * their kerb lines is filled with a KERB_RADIUS_M arc tangent to both (a fillet).
+ * their kerb lines is filled with an arc tangent to both (a fillet).
  * Exact geometry rather than a morphological closing (grow then shrink the whole network):
- * cheaper, and the arc is exactly tangent to both kerbs.
+ * cheaper, and it can't fill the gaps between roads that run close together.
  */
-function junctionPatches(net: RoadNetwork, drivable: RoadEdge[]): Region {
+export function junctionPatches(net: RoadNetwork, drivable: RoadEdge[]): Region {
   const ids = new Set(drivable.map((e) => e.id));
   const rings: XY[][] = [];
   for (const [nodeId, n] of net.nodes) {
@@ -109,7 +117,8 @@ function junctionPatches(net: RoadNetwork, drivable: RoadEdge[]): Region {
         const d = Math.min(10, e.length / 2);
         const { p } = pointAt(e.pts, e.from === nodeId ? d : e.length - d);
         const u = unit([p[0] - n.p[0], p[1] - n.p[1]]);
-        return { u, hw: e.p.width / 2, len: e.length, angle: Math.atan2(u[1], u[0]) };
+        const out = e.from === nodeId ? e.pts : [...e.pts].reverse();
+        return { u, hw: e.p.width / 2, len: e.length, pts: out, angle: Math.atan2(u[1], u[0]) };
       })
       .sort((x, y) => x.angle - y.angle);
     for (let i = 0; i < arms.length; i++) {
@@ -117,51 +126,120 @@ function junctionPatches(net: RoadNetwork, drivable: RoadEdge[]): Region {
       const b = arms[(i + 1) % arms.length];
       let theta = b.angle - a.angle;
       if (theta <= 0) theta += 2 * Math.PI;
-      const fillet = kerbFillet(n.p, a, b, theta);
+      const fillet = kerbFillet(a, b, theta);
       if (fillet) rings.push(fillet);
     }
   }
   return regionFromRings(rings);
 }
 
-/** Fillet between arm a and the next arm b counter-clockwise, theta radians apart. */
-function kerbFillet(node: XY, a: { u: XY; hw: number; len: number }, b: { u: XY; hw: number; len: number }, theta: number): XY[] | undefined {
+/** A road leaving a junction: `pts` run outward from the junction; `u` its general direction. */
+export type Arm = { u: XY; hw: number; len: number; pts: XY[] };
+
+/**
+ * Fillet between arm a and the next arm b counter-clockwise, `theta` radians apart, built on the
+ * real kerb lines (the centrelines offset by half their width), so its sides lie exactly on the
+ * kerbs even where a road curves: no hairline wedges where the two disagree.
+ */
+export function kerbFillet(a: Arm, b: Arm, theta: number): XY[] | undefined {
   // Only real corners: not nearly straight-on continuations, not sliver-thin wedges.
   if (theta < (20 * Math.PI) / 180 || theta > (160 * Math.PI) / 180) return undefined;
+  const radius = Math.min(KERB_RADIUS_M, FILLET_REACH_M * Math.tan(theta / 2));
+  // Centrelines near the junction, run back a little past it so kerbs always meet.
+  const near = (arm: Arm) => {
+    const pts = slicePolyline(arm.pts, 0, Math.min(arm.len * 0.8, FILLET_REACH_M + 20));
+    if (pts.length < 2) return undefined;
+    const d = unit([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]]);
+    const back = arm.hw + KERB_RADIUS_M + 2;
+    return [[pts[0][0] - d[0] * back, pts[0][1] - d[1] * back] as XY, ...pts];
+  };
+  const ca = near(a), cb = near(b);
+  if (!ca || !cb) return undefined;
   // a's kerb on its left (towards b) and b's kerb on its right (towards a).
-  const pa: XY = [node[0] - a.u[1] * a.hw, node[1] + a.u[0] * a.hw];
-  const pb: XY = [node[0] + b.u[1] * b.hw, node[1] - b.u[0] * b.hw];
-  const corner = lineIntersection(pa, a.u, pb, b.u);
-  if (!corner) return undefined;
-  const t = KERB_RADIUS_M / Math.tan(theta / 2);
-  const ta: XY = [corner[0] + a.u[0] * t, corner[1] + a.u[1] * t];
-  const tb: XY = [corner[0] + b.u[0] * t, corner[1] + b.u[1] * t];
-  // The tangent points must lie on the arms, past the corner and within the road.
-  const along = (p: XY, u: XY) => (p[0] - node[0]) * u[0] + (p[1] - node[1]) * u[1];
-  if (along(ta, a.u) <= 0 || along(tb, b.u) <= 0 || along(ta, a.u) > a.len * 0.8 || along(tb, b.u) > b.len * 0.8) return undefined;
-  const bis = unit([a.u[0] + b.u[0], a.u[1] + b.u[1]]);
-  const c: XY = [corner[0] + bis[0] * (KERB_RADIUS_M / Math.sin(theta / 2)), corner[1] + bis[1] * (KERB_RADIUS_M / Math.sin(theta / 2))];
-  // Arc from tb back to ta on the side facing the corner.
-  const a0 = Math.atan2(tb[1] - c[1], tb[0] - c[0]);
-  let a1 = Math.atan2(ta[1] - c[1], ta[0] - c[0]);
-  let sweep = a1 - a0;
+  const kerbA = offsetPolyline(ca, a.hw), kerbB = offsetPolyline(cb, -b.hw);
+  const corner = crossing(kerbA, kerbB);
+  const c = crossing(offsetPolyline(ca, a.hw + radius), offsetPolyline(cb, -(b.hw + radius)))?.p;
+  if (!corner || !c) return undefined;
+  const ta = nearestOn(kerbA, c), tb = nearestOn(kerbB, c);
+  // Tangent points past the corner, on the kerbs at the radius, and not too far out.
+  if (ta.s <= corner.sA || tb.s <= corner.sB) return undefined;
+  if (Math.abs(Math.hypot(ta.p[0] - c[0], ta.p[1] - c[1]) - radius) > 0.05) return undefined;
+  if (Math.abs(Math.hypot(tb.p[0] - c[0], tb.p[1] - c[1]) - radius) > 0.05) return undefined;
+  if (ta.s - corner.sA > FILLET_REACH_M + 1 || tb.s - corner.sB > FILLET_REACH_M + 1) return undefined;
+  // Corner, out along a's kerb to ta, round the arc to tb, back along b's kerb.
+  const a0 = Math.atan2(ta.p[1] - c[1], ta.p[0] - c[0]);
+  let sweep = Math.atan2(tb.p[1] - c[1], tb.p[0] - c[0]) - a0;
   if (sweep > Math.PI) sweep -= 2 * Math.PI;
   if (sweep < -Math.PI) sweep += 2 * Math.PI;
-  a1 = a0 + sweep;
   const steps = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 16)));
   const arc: XY[] = [];
   for (let k = 1; k < steps; k++) {
     const ang = a0 + (sweep * k) / steps;
-    arc.push([c[0] + Math.cos(ang) * KERB_RADIUS_M, c[1] + Math.sin(ang) * KERB_RADIUS_M]);
+    arc.push([c[0] + Math.cos(ang) * radius, c[1] + Math.sin(ang) * radius]);
   }
-  return [ta, corner, tb, ...arc];
+  // The sides run FILLET_OVERLAP_M inside the roads rather than along their edges: the road
+  // buffers' round joins and these mitred kerbs differ by millimetres, which would leave
+  // hairline cracks between fillet and road.
+  const inA = offsetPolyline(ca, a.hw - FILLET_OVERLAP_M), inB = offsetPolyline(cb, -(b.hw - FILLET_OVERLAP_M));
+  const inCorner = crossing(inA, inB);
+  if (!inCorner) return undefined;
+  const taIn = nearestOn(inA, ta.p), tbIn = nearestOn(inB, tb.p);
+  return [inCorner.p, ...between(inA, inCorner.sA, taIn.s), taIn.p, ta.p, ...arc, tb.p, tbIn.p, ...between(inB, inCorner.sB, tbIn.s).reverse()];
 }
 
-function lineIntersection(p: XY, u: XY, q: XY, v: XY): XY | undefined {
-  const den = u[0] * v[1] - u[1] * v[0];
-  if (Math.abs(den) < 1e-9) return undefined;
-  const t = ((q[0] - p[0]) * v[1] - (q[1] - p[1]) * v[0]) / den;
-  return [p[0] + u[0] * t, p[1] + u[1] * t];
+/** First crossing of two polylines (by distance along the first). */
+function crossing(A: XY[], B: XY[]): { p: XY; sA: number; sB: number } | undefined {
+  let best: { p: XY; sA: number; sB: number } | undefined;
+  let sa = 0;
+  for (let i = 0; i + 1 < A.length; i++) {
+    const [p, p2] = [A[i], A[i + 1]];
+    const r: XY = [p2[0] - p[0], p2[1] - p[1]];
+    const la = Math.hypot(r[0], r[1]);
+    let sb = 0;
+    for (let j = 0; j + 1 < B.length; j++) {
+      const [q, q2] = [B[j], B[j + 1]];
+      const d: XY = [q2[0] - q[0], q2[1] - q[1]];
+      const lb = Math.hypot(d[0], d[1]);
+      const den = r[0] * d[1] - r[1] * d[0];
+      if (Math.abs(den) > 1e-12) {
+        const t = ((q[0] - p[0]) * d[1] - (q[1] - p[1]) * d[0]) / den;
+        const u = ((q[0] - p[0]) * r[1] - (q[1] - p[1]) * r[0]) / den;
+        if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && (!best || sa + t * la < best.sA))
+          best = { p: [p[0] + r[0] * t, p[1] + r[1] * t], sA: sa + t * la, sB: sb + u * lb };
+      }
+      sb += lb;
+    }
+    sa += la;
+  }
+  return best;
+}
+
+/** Nearest point on a polyline, with its distance along it. */
+function nearestOn(line: XY[], p: XY): { p: XY; s: number } {
+  let best = { p: line[0], s: 0, d: Number.POSITIVE_INFINITY };
+  let s = 0;
+  for (let k = 0; k + 1 < line.length; k++) {
+    const [a, b] = [line[k], line[k + 1]];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy);
+    const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (l * l))) : 0;
+    const q: XY = [a[0] + dx * t, a[1] + dy * t];
+    const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (d < best.d) best = { p: q, s: s + t * l, d };
+    s += l;
+  }
+  return { p: best.p, s: best.s };
+}
+
+/** A polyline's vertices strictly between distances s0 and s1 along it. */
+function between(line: XY[], s0: number, s1: number): XY[] {
+  const out: XY[] = [];
+  let s = 0;
+  for (let k = 0; k < line.length; k++) {
+    if (k > 0) s += Math.hypot(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]);
+    if (s > s0 + 1e-6 && s < s1 - 1e-6) out.push(line[k]);
+  }
+  return out;
 }
 
 function unit(v: XY): XY {
