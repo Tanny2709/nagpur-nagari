@@ -135,6 +135,7 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
       walkLinks: walk.links.length,
       busStops: graph.stops.length,
       walkCrossings: walk.links.filter((l) => l.kind === 2).length,
+      vendors: props.vendors.length / 4,
       roofTanks: roof.tanks.length / 4,
       stairRooms: roof.stairs.length / 7,
     },

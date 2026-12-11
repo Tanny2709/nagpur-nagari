@@ -9,22 +9,34 @@
 // and the `limb` attribute says what swings when walking: legs ±1 (from the hip), arms ±2 (from
 // the shoulder), in opposite phase, by sin(aWalk.x) * aWalk.y.
 
-import { type BufferGeometry, BoxGeometry, Float32BufferAttribute, MeshStandardMaterial } from "three";
+import { type BufferGeometry, BoxGeometry, CylinderGeometry, Float32BufferAttribute, MeshStandardMaterial } from "three";
+import { nightUniform } from "./sky";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Color } from "three";
 
-const FIXED = 0;
-const SKIN = 0.33;
-const LOWER = 0.66;
-const TOP = 1;
+export const FIXED = 0;
+/** Glows after dusk (a vendor's bulb). */
+export const LAMP = 0.15;
+export const SKIN = 0.33;
+export const LOWER = 0.66;
+export const TOP = 1;
 export const HIP_Y = 0.9;
 export const SHOULDER_Y = 1.42;
 const HAIR = "#1b1512";
 const SHOE = "#2b2420";
 const c = new Color();
 
-function part(w: number, h: number, d: number, x: number, y: number, z: number, hex: string, mask: number, limb = 0): BufferGeometry {
-  const g = new BoxGeometry(w, h, d).translate(x, y + h / 2, z);
+/** Box w x h x d with its base centre at (x, y, z). */
+export function part(w: number, h: number, d: number, x: number, y: number, z: number, hex: string, mask: number, limb = 0): BufferGeometry {
+  return paint(new BoxGeometry(w, h, d).translate(x, y + h / 2, z), hex, mask, limb);
+}
+
+/** Upright cylinder of radius r and height h, its base centre at (x, y, z). */
+export function cyl(r: number, h: number, x: number, y: number, z: number, hex: string, mask: number, segments = 8): BufferGeometry {
+  return paint(new CylinderGeometry(r, r, h, segments).translate(x, y + h / 2, z), hex, mask, 0);
+}
+
+function paint(g: BufferGeometry, hex: string, mask: number, limb: number): BufferGeometry {
   g.deleteAttribute("uv");
   c.set(hex);
   const n = g.attributes.position.count;
@@ -35,13 +47,13 @@ function part(w: number, h: number, d: number, x: number, y: number, z: number, 
   return g;
 }
 
-const arms = (sleeve: number) =>
+export const arms = (sleeve: number) =>
   [1, -1].flatMap((side) => [
     part(0.09, sleeve, 0.1, side * 0.235, SHOULDER_Y - sleeve, 0, "#ffffff", TOP, side * 2),
     part(0.08, 0.58 - sleeve, 0.09, side * 0.235, SHOULDER_Y - 0.58, 0, "#ffffff", SKIN, side * 2),
   ]);
 
-const head = (long: boolean) => [
+export const head = (long: boolean) => [
   part(0.09, 0.08, 0.09, 0, 1.44, 0, "#ffffff", SKIN), // neck
   part(0.19, 0.23, 0.21, 0, 1.5, 0, "#ffffff", SKIN),
   part(0.21, 0.08, 0.23, 0, 1.69, 0.01, HAIR, FIXED),
@@ -88,6 +100,13 @@ export const LOWERS = [
 export function peopleMaterial(): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
   m.onBeforeCompile = (shader) => {
+    shader.uniforms.cityNight = nightUniform;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("void main() {", "varying float vMask;\nuniform float cityNight;\nvoid main() {")
+      .replace(
+        "#include <emissivemap_fragment>",
+        "#include <emissivemap_fragment>\n  if (vMask > 0.08 && vMask < 0.2) totalEmissiveRadiance += diffuseColor.rgb * (0.1 + 3.0 * cityNight);",
+      );
     shader.vertexShader = shader.vertexShader
       .replace(
         "void main() {",

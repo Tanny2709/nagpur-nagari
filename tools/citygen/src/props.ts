@@ -23,6 +23,12 @@ const LAMP_MEDIAN_MIN_M = 0.8;
 
 /** Overhead power lines run along side streets; main roads mostly have theirs underground. */
 const POLE_STREETS = new Set(["tertiary", "unclassified", "residential", "living_street"]);
+/** Street vendors set up by the footpaths of these, most where there are shops. */
+const VENDOR_STREETS = new Set(["trunk", "primary", "secondary", "tertiary"]);
+const VENDOR_SPACING_M = 7;
+const VENDOR_SHOP_REACH_M = 25;
+/** Clear of junction mouths and crossings. */
+const VENDOR_JUNCTION_CLEAR_M = 10;
 const POLE_SPACING_M = 35;
 /** Poles further apart than this (a gap where one couldn't stand) get no wire between them. */
 const WIRE_MAX_M = 75;
@@ -100,6 +106,8 @@ export interface Props {
   poles: number[];
   /** Flat [a, b] pole indices joined by overhead wires. */
   wires: number[];
+  /** Flat [x, z, heading, kind] per street vendor: heading turns the cart's front (-z) to the road; kind 0 fruit cart, 1 chai and snacks, 2 pani puri, 3 vegetables on a sheet. */
+  vendors: number[];
   /** Rooftop water tanks and stair rooms (buildings.ts RoofProps). */
   tanks?: number[];
   stairs?: number[];
@@ -248,6 +256,56 @@ export function placeProps(
     }
   }
 
+  // --- street vendors, by the footpaths of busy streets ---
+  const vendors: number[] = [];
+  const vendorAt: XY[] = [];
+  const shopCentres = footprints.filter((f) => f.commercial).map((f) => {
+    const pts = f.polys.flatMap((p) => p.outer);
+    return [pts.reduce((a, q) => a + q[0], 0) / pts.length, pts.reduce((a, q) => a + q[1], 0) / pts.length] as XY;
+  });
+  const shopGrid = new Map<string, XY[]>();
+  for (const c of shopCentres) {
+    const k = `${Math.floor(c[0] / 25)},${Math.floor(c[1] / 25)}`;
+    shopGrid.set(k, [...(shopGrid.get(k) ?? []), c]);
+  }
+  const nearShops = (p: XY) => {
+    const [i, j] = [Math.floor(p[0] / 25), Math.floor(p[1] / 25)];
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (const q of shopGrid.get(`${i + di},${j + dj}`) ?? []) if (Math.hypot(q[0] - p[0], q[1] - p[1]) < VENDOR_SHOP_REACH_M) return true;
+    return false;
+  };
+  const crowded = (p: XY) =>
+    vendorAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < VENDOR_SPACING_M) ||
+    lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 2) ||
+    poleAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 2) ||
+    junctions.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < VENDOR_JUNCTION_CLEAR_M);
+  let vseed = 7;
+  for (const e of net.edges) {
+    if (!e.p.drivable || !VENDOR_STREETS.has(e.p.highway) || isRaised(e)) continue;
+    for (const { p, dir } of along(e.pts, 22, 9)) {
+      const left: XY = [-dir[1], dir[0]];
+      for (const side of [1, -1]) {
+        vseed++;
+        const foot = side > 0 ? e.p.footLeft : e.p.footRight;
+        if (foot <= 0) continue;
+        const kerb: XY = [p[0] + left[0] * side * (e.p.width / 2), p[1] + left[1] * side * (e.p.width / 2)];
+        const keep = nearShops(kerb) ? 0.5 : coverAt?.(kerb) === LandCover.built ? 0.22 : 0.06;
+        if (rand(vseed, 3, 11) > keep) continue;
+        // Just past the footpath on open ground, or else on a wide footpath's outer edge.
+        const spots = [e.p.width / 2 + foot + 0.9, ...(foot >= 2 ? [e.p.width / 2 + foot - 0.5] : [])];
+        const q = spots
+          .map((off): XY => [p[0] + left[0] * off * side, p[1] + left[1] * off * side])
+          .find((c, k) => inside(c) && mask.clear(c[0], c[1], 0.9, (k === 0 ? PAVED : ROAD) | WATER | RESERVED | BUILT) && !crowded(c));
+        if (!q) continue;
+        vendorAt.push(q);
+        // Front (-z) towards the road: rotation.y turns -z to (-sin, 0, -cos) in game axes.
+        const toRoad: XY = [-left[0] * side, -left[1] * side];
+        const r = rand(vseed, 5, 11);
+        const kind = r < 0.35 ? 0 : r < 0.65 ? 1 : r < 0.85 ? 2 : 3;
+        vendors.push(r2(q[0]), r2(-q[1]), r2(Math.atan2(-toRoad[0], toRoad[1])), kind);
+      }
+    }
+  }
+
   // --- trees ---
   const trees: number[] = [];
   const treeAt: XY[] = [];
@@ -256,7 +314,11 @@ export function placeProps(
   const tooClose = (p: XY, d: number) => {
     const [i, j] = [Math.floor(p[0] / 8), Math.floor(p[1] / 8)];
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (const q of grid.get(`${i + di},${j + dj}`) ?? []) if (Math.hypot(q[0] - p[0], q[1] - p[1]) < d) return true;
-    return lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3) || poleAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3);
+    return (
+      lampAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3) ||
+      poleAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3) ||
+      vendorAt.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)
+    );
   };
   const addTree = (p: XY, seed: number) => {
     treeAt.push(p);
@@ -305,7 +367,7 @@ export function placeProps(
         addTree(p, i * 7919 + j * 104729 + salt);
       }
   }
-  return { trees: dropTreesOnPaving(trees, union(regions.paved, regions.median)), lamps, poles, wires };
+  return { trees: dropTreesOnPaving(trees, union(regions.paved, regions.median)), lamps, poles, wires, vendors };
 }
 
 /** Half-side of the square around each trunk that must stay off paving (the m1 test checks it). */

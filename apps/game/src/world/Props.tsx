@@ -10,12 +10,14 @@
 import { useRapier } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
-import { AdditiveBlending, BoxGeometry, BufferGeometry, LineBasicMaterial, LineSegments, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, Fog, IcosahedronGeometry, InstancedMesh, type Material, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from "three";
+import { AdditiveBlending, BoxGeometry, BufferGeometry, LineBasicMaterial, LineSegments, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, Fog, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from "three";
 import { QUALITY } from "../quality";
 import type { Quality } from "../save";
 import { useGame } from "../store";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { groundAt } from "./ground";
+import { peopleMaterial } from "./peopleModels";
+import { CANOPIES, VENDOR_KINDS, VENDOR_SHIRTS, vendorGeometry } from "./vendorModels";
 import { nightUniform } from "./sky";
 
 export interface PropsFile {
@@ -27,6 +29,8 @@ export interface PropsFile {
   /** Rooftop water tanks [x, y, z, scale] and stair rooms [x, y, z, w, d, h, rotY], y included. */
   tanks?: number[];
   stairs?: number[];
+  /** [x, z, heading, kind] per street vendor (absent before M3). */
+  vendors?: number[];
 }
 
 const UTILITY_POLE_H = 8;
@@ -54,6 +58,41 @@ function chunked(geometry: BufferGeometry, material: Material, items: { matrix: 
     return mesh;
   });
 }
+/**
+ * Vendor stalls, one instanced mesh per kind per CHUNK_M square. Each chunk gets its own copy
+ * of the geometry for the per-stall attributes peopleMaterial reads (vendor's shirt and skin).
+ */
+function vendorChunks(geoms: BufferGeometry[], material: Material, items: { matrix: Matrix4; kind: number; seed: number }[]): InstancedMesh[] {
+  const groups = new Map<string, typeof items>();
+  const p = new Vector3();
+  for (const it of items) {
+    p.setFromMatrixPosition(it.matrix);
+    const key = `${it.kind}:${Math.floor(p.x / CHUNK_M)},${Math.floor(p.z / CHUNK_M)}`;
+    groups.set(key, [...(groups.get(key) ?? []), it]);
+  }
+  const c = new Color();
+  return [...groups.values()].map((g) => {
+    const geometry = geoms[g[0].kind].clone();
+    const shirt = new Float32Array(g.length * 3);
+    const skin = new Float32Array(g.length);
+    const mesh = new InstancedMesh(geometry, material, g.length);
+    g.forEach((it, i) => {
+      mesh.setMatrixAt(i, it.matrix);
+      mesh.setColorAt(i, c.set(CANOPIES[(it.seed * 5 + 3) % CANOPIES.length]));
+      c.set(VENDOR_SHIRTS[(it.seed * 3 + 1) % VENDOR_SHIRTS.length]);
+      shirt.set([c.r, c.g, c.b], i * 3);
+      skin[i] = ((it.seed * 37) % 100) / 100;
+    });
+    geometry.setAttribute("aWalk", new InstancedBufferAttribute(new Float32Array(g.length * 2), 2));
+    geometry.setAttribute("aSkin", new InstancedBufferAttribute(skin, 1));
+    geometry.setAttribute("aLower", new InstancedBufferAttribute(shirt, 3));
+    mesh.userData.chunk = true;
+    mesh.userData.ownsGeometry = true;
+    mesh.name = "vendors";
+    return mesh;
+  });
+}
+
 /** Wire attachment points across the cross-arm, metres from the pole. */
 const WIRE_OFFSETS = [-0.65, 0, 0.65];
 const WIRE_SEGMENTS = 8;
@@ -112,9 +151,11 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     const plaster = new MeshStandardMaterial({ color: "#c9c0ae", roughness: 0.95 });
     const tank = new CylinderGeometry(0.55, 0.55, 1.15, 8).translate(0, 0.58, 0);
     const box = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    return { metal, bark, leaves, lampHead, poolMat, concrete, wireMat, tankMat, plaster, pole, arm, head, pool, utilityPole, tank, box, trunk, crown };
+    const vendorMat = peopleMaterial();
+    const vendorGeoms = Array.from({ length: VENDOR_KINDS }, (_, k) => vendorGeometry(k));
+    return { metal, bark, leaves, lampHead, poolMat, concrete, wireMat, tankMat, plaster, vendorMat, pole, arm, head, pool, utilityPole, tank, box, trunk, crown, vendorGeoms };
   }, []);
-  useEffect(() => () => Object.values(parts).forEach((p) => p.dispose()), [parts]);
+  useEffect(() => () => Object.values(parts).forEach((p) => (Array.isArray(p) ? p.forEach((g) => g.dispose()) : p.dispose())), [parts]);
 
   useEffect(() => {
     let cancelled = false;
@@ -149,7 +190,10 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
       for (const c of colliders) world.removeCollider(c, false);
       for (const mesh of built) {
         if (mesh instanceof LineSegments) mesh.geometry.dispose();
-        else mesh.dispose();
+        else {
+          if (mesh.userData.ownsGeometry) mesh.geometry.dispose();
+          mesh.dispose();
+        }
       }
       setMeshes([]);
     };
@@ -282,7 +326,26 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
         stairItems.push({ matrix: o.matrix.clone() });
       }
 
+      // Street vendors: dropped onto the ground, a collider round each stall.
+      const vendorItems: { matrix: Matrix4; kind: number; seed: number }[] = [];
+      const vd = data.vendors ?? [];
+      const q = new Quaternion();
+      for (let k = 0; k < vd.length; k += 4) {
+        const [x, z, heading, kind] = vd.slice(k, k + 4);
+        const y = groundAt(ctx, x, z);
+        if (y === undefined) continue;
+        o.position.set(x, y, z);
+        o.rotation.set(0, heading, 0);
+        o.scale.setScalar(1);
+        o.updateMatrix();
+        vendorItems.push({ matrix: o.matrix.clone(), kind, seed: k / 4 });
+        q.setFromEuler(o.rotation);
+        colliders.push(world.createCollider(rapier.ColliderDesc.cuboid(0.85, 0.6, 0.55).setTranslation(x, y + 0.6, z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })));
+      }
+      const vendorMeshes = vendorChunks(parts.vendorGeoms, parts.vendorMat, vendorItems);
+
       const all = [
+        ...vendorMeshes,
         poles,
         armMesh,
         heads,

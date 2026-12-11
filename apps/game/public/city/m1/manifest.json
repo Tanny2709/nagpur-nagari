@@ -517,13 +517,14 @@
     "shopsMappedFromOverture": 396,
     "shopsOnWalls": 350,
     "commercialBuildings": 1485,
-    "trees": 5301,
+    "trees": 5294,
     "streetLights": 306,
     "utilityPoles": 265,
     "wireSpans": 247,
     "walkLinks": 3192,
     "busStops": 53,
     "walkCrossings": 1059,
+    "vendors": 126,
     "roofTanks": 1085,
     "stairRooms": 392,
     "triangles": 275992,
@@ -539,7 +540,7 @@
   ],
   "props": {
     "url": "props.json",
-    "bytes": 166478,
-    "sha256": "73d4de84fccdf07480ed2cf8caf74ae4819060352230aa6211a070deecca4f43"
+    "bytes": 169012,
+    "sha256": "463e4e52fd15dc48a3d7ae3544a787fd7bc3469c76881bd66968a53074cc9fe0"
   }
 }
