@@ -7,6 +7,7 @@ import { TRAFFIC_COUNT } from "../debug";
 import { useGame } from "../store";
 import { Traffic } from "../world/Traffic";
 import { OnGround } from "../world/ground";
+import { setSurfaceDetail } from "../world/materials";
 import { World } from "../world/World";
 import { ChaiTapri, ZeroMile } from "./landmarks";
 import { LocalPlayer } from "./LocalPlayer";
@@ -16,6 +17,7 @@ export function Game() {
   const cityReady = useGame((s) => s.city?.status === "ready");
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => (wrap.current ? bindCameraDrag(wrap.current) : undefined), []);
+  useEffect(() => setSurfaceDetail(quality), [quality]);
 
   return (
     <div ref={wrap} className="game">
