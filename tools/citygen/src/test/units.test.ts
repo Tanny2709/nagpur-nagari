@@ -5,6 +5,8 @@ import { buildLaneGraph } from "../roads/lanegraph.ts";
 import { laneOffset } from "../roads/markings.ts";
 import { buildNetwork, LAYER_HEIGHT_M, MAX_GRADE } from "../roads/network.ts";
 import { roadParams } from "../roads/params.ts";
+import { shopRuns } from "../buildings.ts";
+import { osmCategory, overtureCategory, SHOP_CATEGORIES } from "../shops.ts";
 import { Terrain } from "../terrain.ts";
 import { OsmBuilder, vincenty } from "./helpers.ts";
 
@@ -179,5 +181,48 @@ describe("pointInRegion", () => {
     expect(pointInRegion([0, 0], ring)).toBe(false); // in the hole
     expect(pointInRegion([10.05, 0], ring)).toBe(false);
     expect(pointInRegion([9.95, 0], ring)).toBe(true);
+  });
+});
+
+describe("shop categories", () => {
+  const cat = (c: string) => SHOP_CATEGORIES.indexOf(c as (typeof SHOP_CATEGORIES)[number]);
+  it("sorts Overture places by their most specific term", () => {
+    expect(overtureCategory({ hierarchy: ["shopping", "specialty_store", "electronics_store", "mobile_phone_store"] })).toBe(cat("electronics"));
+    expect(overtureCategory({ hierarchy: ["food_and_drink", "casual_eatery", "bakery"] })).toBe(cat("sweets-bakery"));
+    expect(overtureCategory({ hierarchy: ["food_and_drink", "casual_eatery", "cafe"] })).toBe(cat("tea-snacks"));
+    expect(overtureCategory({ hierarchy: ["services_and_business", "financial_service", "atm"] })).toBe(cat("bank"));
+    expect(overtureCategory({ hierarchy: ["education", "educational_service", "test_preparation"] })).toBe(cat("coaching"));
+    expect(overtureCategory({ hierarchy: ["shopping"] })).toBe(-1);
+  });
+  it("gives institutions and places of worship no shopfront", () => {
+    expect(overtureCategory({ hierarchy: ["health_care", "hospital"] })).toBeUndefined();
+    expect(overtureCategory({ hierarchy: ["education", "place_of_learning", "college_university"] })).toBeUndefined();
+    expect(overtureCategory({ hierarchy: ["community_and_government", "religious_organization", "hindu_place_of_worship"] })).toBeUndefined();
+    expect(overtureCategory({ hierarchy: ["community_and_government", "government_office"] })).toBeUndefined();
+  });
+  it("reads OSM shop and amenity tags", () => {
+    expect(osmCategory({ shop: "jewelry" })).toBe(cat("jewellery-optical"));
+    expect(osmCategory({ amenity: "pharmacy" })).toBe(cat("medical"));
+    expect(osmCategory({ shop: "something_rare" })).toBe(-1);
+    expect(osmCategory({ amenity: "place_of_worship" })).toBeUndefined();
+  });
+});
+
+describe("shopRuns", () => {
+  it("gives each shop its own bays, in order, covering the wall", () => {
+    const runs = shopRuns([{ t: 0.9, cat: 2, variant: 0 }, { t: 0.1, cat: 6, variant: 1 }], 6);
+    expect(runs).toEqual([[0, 3, 1 + 6 * 4 + 1], [3, 6, 1 + 2 * 4]]);
+  });
+  it("spreads shops that share one point, one bay each at least", () => {
+    const runs = shopRuns([0, 1, 2].map(() => ({ t: 0.5, cat: 3, variant: 0 })), 4);
+    expect(runs).toHaveLength(3);
+    for (const [a, b] of runs) expect(b).toBeGreaterThan(a);
+    expect(runs[0][0]).toBe(0);
+    expect(runs.at(-1)![1]).toBe(4);
+    // Neighbours of one trade never share a name.
+    for (let i = 1; i < runs.length; i++) expect(runs[i][2]).not.toBe(runs[i - 1][2]);
+  });
+  it("keeps only as many shops as there are bays", () => {
+    expect(shopRuns([0.2, 0.4, 0.6].map((t) => ({ t, cat: -1, variant: 0 })), 2)).toHaveLength(2);
   });
 });

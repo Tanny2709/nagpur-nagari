@@ -1,6 +1,10 @@
-// Shop sign boards for the facade shader: 32 invented shop names drawn once into a 1024 x 512
-// canvas (4 columns x 8 rows of 256 x 64 boards) with the device's own fonts, so there is no
+// Shop sign boards for the facade shader: 64 invented shop names drawn once into a 1024 x 1024
+// canvas (4 columns x 16 rows of 256 x 64 boards) with the device's own fonts, so there is no
 // font file or image to license.
+//
+// Each row is one trade (SHOP_CATEGORIES, the same order as tools/citygen/src/shops.ts). Real
+// shops (from Overture Maps Places and OSM) get a board from their trade's row, so a chemist's
+// really is where Nagpur has one; other shopfronts get any board.
 //
 // The names are made up and generic: a trade plus an everyday name, with Nagpur flavour (santra,
 // tarri poha, Saoji food). They are not real shops or brands; if one turns out to match a real
@@ -9,44 +13,52 @@
 import { CanvasTexture, SRGBColorSpace } from "three";
 
 export const SIGN_COLUMNS = 4;
-export const SIGN_ROWS = 8;
+export const SIGN_ROWS = 16;
 const CELL_W = 256;
 const CELL_H = 64;
 
-export const SHOP_NAMES: string[] = [
-  "Santra Juice Centre",
-  "संत्रा ज्यूस सेंटर",
-  "Orange City Mobiles",
-  "सावजी भोजनालय",
-  "Gajanan Electricals",
-  "तर्री पोहा कॉर्नर",
-  "Royal Tailors",
-  "गजानन किराणा",
-  "Sunrise Opticals",
-  "मोरया पान भंडार",
-  "Lucky Cycle Mart",
-  "केसरी स्वीट्स",
-  "Deccan Book Depot",
-  "नवरंग कापड दुकान",
-  "Rangoli Bangles",
-  "ओम चहा",
-  "Zing Photo Studio",
-  "अन्नपूर्णा टिफिन सेवा",
-  "Tirupati Steel Utensils",
-  "माऊली मेडिकल",
-  "Swaraj Auto Parts",
-  "प्रगती झेरॉक्स",
-  "Pinky Beauty Parlour",
-  "शुभम हार्डवेअर",
-  "Ganesh Mobile Repairs",
-  "विदर्भ साडी सेंटर",
-  "New Kesari Sweets",
-  "जय अंबे फ्रूट्स",
-  "Annapurna Tiffin",
-  "कृष्णा डेअरी",
-  "Shubham Hardware",
-  "लकी सायकल मार्ट",
-];
+/** Atlas rows. Keep in step with SHOP_CATEGORIES in tools/citygen/src/shops.ts. */
+export const SHOP_CATEGORIES = [
+  "general",
+  "clothing",
+  "electronics",
+  "restaurant",
+  "tea-snacks",
+  "sweets-bakery",
+  "medical",
+  "jewellery-optical",
+  "hardware",
+  "bank",
+  "hotel",
+  "beauty",
+  "books-print",
+  "auto",
+  "coaching",
+  "services",
+] as const;
+
+/** SIGN_COLUMNS invented names per category, row by row. */
+export const SHOP_NAMES_BY_CATEGORY: Record<(typeof SHOP_CATEGORIES)[number], string[]> = {
+  general: ["गजानन किराणा", "Laxmi General Stores", "जय अंबे प्रोव्हिजन", "Mahalaxmi Kirana"],
+  clothing: ["नवरंग कापड दुकान", "Royal Tailors", "विदर्भ साडी सेंटर", "Kesari Fashion Hub"],
+  electronics: ["Orange City Mobiles", "साई इलेक्ट्रॉनिक्स", "Gajanan Electricals", "गणेश मोबाईल रिपेअर"],
+  restaurant: ["सावजी भोजनालय", "Annapurna Tiffin", "वऱ्हाडी थाळी", "Hotel Santra Bhavan"],
+  "tea-snacks": ["ओम चहा", "Santra Juice Centre", "तर्री पोहा कॉर्नर", "Morya Paan Bhandar"],
+  "sweets-bakery": ["केसरी स्वीट्स", "Sunrise Bakery", "कृष्णा डेअरी", "Gokul Sweet Mart"],
+  medical: ["माऊली मेडिकल", "Sanjeevani Medicals", "आरोग्य क्लिनिक", "City Care Chemist"],
+  "jewellery-optical": ["Rangoli Bangles", "सुवर्ण अलंकार", "Sunrise Opticals", "श्री ज्वेलर्स"],
+  hardware: ["शुभम हार्डवेअर", "Tirupati Steel Utensils", "विठ्ठल सॅनिटरी", "Rang Mahal Paints"],
+  bank: ["Santra Nagari Sahakari Bank", "संत्रानगरी सहकारी बँक", "Orange City Credit Society", "सीताबर्डी पतसंस्था"],
+  hotel: ["Hotel Vidarbha Residency", "हॉटेल संत्रा पॅलेस", "Shivneri Lodging", "हॉटेल नंदनवन"],
+  beauty: ["Pinky Beauty Parlour", "स्टाईल हेअर सलून", "Glow Ladies Salon", "रूपाली ब्युटी पार्लर"],
+  "books-print": ["Deccan Book Depot", "प्रगती झेरॉक्स", "Zing Photo Studio", "विद्या स्टेशनरी"],
+  auto: ["Swaraj Auto Parts", "लकी सायकल मार्ट", "Speed Two Wheeler Garage", "गणेश ऑटो गॅरेज"],
+  coaching: ["Ekalavya Coaching Classes", "प्रज्ञा क्लासेस", "Toppers Tuition Centre", "ज्ञानदीप अकॅडमी"],
+  services: ["Shree Tours & Travels", "साई प्रॉपर्टी कन्सल्टंट", "Om Computer Services", "मंगल इव्हेंट्स"],
+};
+
+/** All names in atlas order: cell i is column i % 4 of row floor(i / 4). */
+export const SHOP_NAMES: string[] = SHOP_CATEGORIES.flatMap((c) => SHOP_NAMES_BY_CATEGORY[c]);
 
 /** Board colour and text colour pairs common on Indian shop signs. */
 const BOARDS: [string, string][] = [

@@ -12,6 +12,7 @@ import { writeTileGlb } from "./export/gltf.ts";
 import { REPO_ROOT, type RawData } from "./fetch.ts";
 import { placeProps, type Props } from "./props.ts";
 import { collectBuildings, emitBuildings, type Footprint } from "./buildings.ts";
+import { collectShops, SHOP_CATEGORIES } from "./shops.ts";
 import { emitLandcover, emitTerrain, parksAndWater } from "./landcover.ts";
 import { TileSink, tileId } from "./mesh.ts";
 import { buildLaneGraph, type LaneGraph } from "./roads/lanegraph.ts";
@@ -42,6 +43,8 @@ export interface Manifest {
   /** Game axes: x east, y up, z = -north. Ground at the origin is y = 0. */
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   tileSize: number;
+  /** Sign categories, in the order the facade attribute codes them (atlas rows in the game). */
+  shopCategories?: string[];
   tiles: { id: string; i: number; j: number; url: string; bytes: number; sha256: string; triangles: number; materials: string[] }[];
   roadgraph: { url: string; bytes: number; sha256: string };
   /** Street lights and trees placed by rule (props.ts). */
@@ -71,7 +74,10 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
   emitRaised(sink, terrain, net);
   emitMarkings(sink, terrain, net);
   const { footprints, stats: buildingStats } = collectBuildings(raw, area.proj, net.osmPos, cover.ways, regions.paved, area.landmarks);
-  const { buildings, shopWalls, roof } = emitBuildings(sink, terrain, footprints, net.edges);
+  const shops = collectShops(raw.osm, raw.places?.places, area.proj);
+  const r = area.rect;
+  const shopsInArea = shops.filter(({ at: [x, y] }) => x >= r.minX && x <= r.maxX && y >= r.minY && y <= r.maxY);
+  const { buildings, shopWalls, realShops, roof } = emitBuildings(sink, terrain, footprints, net.edges, shops);
 
   const props = { ...placeProps(net, regions, footprints, cover, area.rect, area.landmarks, raw.landcover && { ...raw.landcover, proj: area.proj }), ...roof };
   const graph = buildLaneGraph(net, terrain);
@@ -87,6 +93,7 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
     bounds: { minX: area.rect.minX, maxX: area.rect.maxX, minZ: -area.rect.maxY, maxZ: -area.rect.minY },
     tileSize: T,
     tiles: [],
+    shopCategories: [...SHOP_CATEGORIES],
     roadgraph: { url: "roadgraph.json", bytes: 0, sha256: "" },
     source: {
       osmDate: raw.date,
@@ -108,6 +115,10 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
       buildingHeightsFromRules: buildingStats.heightFromRules,
       buildingsDroppedOnRoads: buildingStats.droppedOnRoads,
       shopWalls,
+      // Shops whose mapped point is inside the area (the rest are in the margin around it).
+      shopsMapped: shopsInArea.length,
+      shopsMappedFromOverture: shopsInArea.filter((s) => s.source === "overture").length,
+      shopsOnWalls: realShops,
       commercialBuildings: buildingStats.commercial,
       trees: props.trees.length / 4,
       streetLights: props.lamps.length / 4,
@@ -122,6 +133,12 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean } 
         ? [
             `Buildings: Overture Maps Foundation, release ${raw.buildings.release} (ODbL): © OpenStreetMap contributors, Esri Community Maps contributors, Microsoft Global ML Building Footprints, Google Open Buildings`,
             "Building heights: Google Open Buildings 2.5D Temporal (CC BY 4.0)",
+          ]
+        : []),
+      ...(raw.places
+        ? [
+            // TODO-VERIFY: Overture's recommended wording for Places attribution.
+            `Shop locations and trades: Overture Maps Foundation Places, release ${raw.places.release} (CDLA-Permissive-2.0; includes Foursquare OS Places, Apache-2.0, and AllThePlaces, CC0). Shop names on signs are invented`,
           ]
         : []),
       ...(raw.landcover ? ["Land cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0)"] : []),

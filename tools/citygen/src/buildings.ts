@@ -13,6 +13,7 @@ import { area, clipToRect, difference, intersect, type Polygon, pointInRing, typ
 import { rings as osmRings } from "./landcover.ts";
 import { type TileSink, toGame } from "./mesh.ts";
 import type { Terrain } from "./terrain.ts";
+import { SIGN_VARIANTS, type ShopPoint } from "./shops.ts";
 
 export type HeightSource = "osm" | "open-buildings" | "neighbours" | "rule";
 
@@ -90,7 +91,7 @@ const FACADE: [number, number, number][] = [
 ];
 
 /** Deterministic 0..1 from a seed, so heights and colours stay the same between builds. */
-const hash01 = (n: number) => (((n * 2654435761) >>> 0) % 10_000) / 10_000;
+export const hash01 = (n: number) => (((n * 2654435761) >>> 0) % 10_000) / 10_000;
 
 /** FNV-1a: a stable number from an Overture id. */
 function seedOf(s: string): number {
@@ -345,13 +346,13 @@ function distanceToRing(p: XY, r: Ring): number {
 }
 
 /** Finds walls facing a main road across its footpath: those get shopfronts. */
-export function shopFrontage(edges: RoadEdge[], streets: ReadonlySet<string> = SHOP_STREETS) {
+export function shopFrontage(edges: RoadEdge[], streets: ReadonlySet<string> = SHOP_STREETS, setback = SHOP_SETBACK_M) {
   const CELL = 25;
   type Seg = { a: XY; b: XY; reach: number };
   const grid = new Map<string, Seg[]>();
   for (const e of edges) {
     if (!e.p.drivable || !streets.has(e.p.highway) || e.p.layer > 0 || e.lift.some((l) => l > 0.5)) continue;
-    const reach = e.p.width / 2 + Math.max(e.p.footLeft, e.p.footRight) + SHOP_SETBACK_M;
+    const reach = e.p.width / 2 + Math.max(e.p.footLeft, e.p.footRight) + setback;
     for (let k = 0; k + 1 < e.pts.length; k++) {
       const seg = { a: e.pts[k], b: e.pts[k + 1], reach };
       const [x0, x1] = [Math.min(seg.a[0], seg.b[0]) - reach, Math.max(seg.a[0], seg.b[0]) + reach];
@@ -402,23 +403,150 @@ function roofSpots(poly: Polygon, inset: number, seed: number): XY[] {
   return out;
 }
 
+/** A real shop goes on a street-facing wall at most this far from its mapped point. */
+export const SHOP_REACH_M = 20;
+/** Preferring the building the point is inside: other buildings' walls count as this much further. */
+const OTHER_BUILDING_PENALTY_M = 4;
+/**
+ * Real shops may also use walls set further back (blocks behind a forecourt, or on inner lanes
+ * OSM doesn't map), counted this much further than walls right on the street.
+ */
+const SET_BACK_SHOP_M = 20;
+const SET_BACK_PENALTY_M = 3;
+
+/** Outward unit normal of wall p→q of a polygon, and whether it is the wall's right-hand side. */
+function wallNormal(poly: Polygon, p: XY, q: XY, len: number): { n: XY; rightIsOutside: boolean; mid: XY } {
+  const mid: XY = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  const right: XY = [(q[1] - p[1]) / len, -(q[0] - p[0]) / len];
+  const probe: XY = [mid[0] + right[0] * 0.2, mid[1] + right[1] * 0.2];
+  const rightIsOutside = !(pointInRing(probe, poly.outer) && !poly.holes.some((h) => pointInRing(probe, h)));
+  return { n: rightIsOutside ? right : [-right[0], -right[1]], rightIsOutside, mid };
+}
+
+/** Where a real shop sits on a wall: t from the wall's start (0) to its end (1). */
+interface WallShop {
+  t: number;
+  cat: number;
+  variant: number;
+}
+
+/**
+ * Gives each real shop the nearest street-facing outer wall, preferring the building it is in.
+ * Keyed "footprint:polygon:edge".
+ */
+function assignShops(footprints: Footprint[], shops: ShopPoint[], onStreet: (mid: XY, n: XY) => boolean, setBack: (mid: XY, n: XY) => boolean): Map<string, WallShop[]> {
+  type Wall = { key: string; p: XY; q: XY; f: Footprint; penalty: number };
+  const CELL = 25;
+  const grid = new Map<string, Wall[]>();
+  footprints.forEach((f, fi) => {
+    if (f.worship) return;
+    f.polys.forEach((poly, pi) => {
+      const r = poly.outer;
+      for (let k = 0; k < r.length; k++) {
+        const p = r[k], q = r[(k + 1) % r.length];
+        const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (len < 3) continue;
+        const { n, mid } = wallNormal(poly, p, q, len);
+        const penalty = onStreet(mid, n) ? 0 : setBack(mid, n) ? SET_BACK_PENALTY_M : -1;
+        if (penalty < 0) continue;
+        const key = `${Math.floor(mid[0] / CELL)},${Math.floor(mid[1] / CELL)}`;
+        const list = grid.get(key) ?? [];
+        list.push({ key: `${fi}:${pi}:${k}`, p, q, f, penalty });
+        grid.set(key, list);
+      }
+    });
+  });
+  // Each shop's candidate walls, best first; then shops with the closest fit choose first, and a
+  // wall takes one shop per bay (listings often share one address point: the overflow goes to
+  // the next wall along, as a row of shops would).
+  const reach = Math.ceil((SHOP_REACH_M + 30) / CELL);
+  const options = shops.map((s) => {
+    const [ci, cj] = [Math.floor(s.at[0] / CELL), Math.floor(s.at[1] / CELL)];
+    const found: { w: Wall; t: number; score: number }[] = [];
+    for (let i = ci - reach; i <= ci + reach; i++)
+      for (let j = cj - reach; j <= cj + reach; j++)
+        for (const w of grid.get(`${i},${j}`) ?? []) {
+          const dx = w.q[0] - w.p[0], dy = w.q[1] - w.p[1];
+          const t = Math.max(0, Math.min(1, ((s.at[0] - w.p[0]) * dx + (s.at[1] - w.p[1]) * dy) / (dx * dx + dy * dy)));
+          const d = Math.hypot(w.p[0] + t * dx - s.at[0], w.p[1] + t * dy - s.at[1]);
+          if (d > SHOP_REACH_M) continue;
+          const inside = w.f.polys.some((poly) => pointInRing(s.at, poly.outer));
+          found.push({ w, t, score: d + (inside ? 0 : OTHER_BUILDING_PENALTY_M) + w.penalty });
+        }
+    return { s, found: found.sort((a, b) => a.score - b.score) };
+  });
+  const out = new Map<string, WallShop[]>();
+  for (const { s, found } of options.filter((o) => o.found.length).sort((a, b) => a.found[0].score - b.found[0].score)) {
+    const pick = found.find(({ w }) => (out.get(w.key)?.length ?? 0) < Math.max(1, Math.round(Math.hypot(w.q[0] - w.p[0], w.q[1] - w.p[1]) / BAY_M)));
+    if (!pick) continue;
+    pick.w.f.commercial = true;
+    const list = out.get(pick.w.key) ?? [];
+    list.push({ t: pick.t, cat: s.cat, variant: s.variant });
+    out.set(pick.w.key, list);
+  }
+  // Shops of one trade in one building (a frontage is often several wall edges) get different
+  // names, cycling through the trade's variants in order along the walls.
+  const byBuilding = new Map<string, WallShop[]>();
+  for (const [key, list] of [...out.entries()].sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }))) {
+    const f = key.split(":")[0];
+    byBuilding.set(f, [...(byBuilding.get(f) ?? []), ...[...list].sort((x, y) => x.t - y.t)]);
+  }
+  for (const list of byBuilding.values()) {
+    const next = new Map<number, number>();
+    for (const shop of list) {
+      if (shop.cat < 0) continue;
+      const v = next.get(shop.cat) ?? shop.variant;
+      shop.variant = v % SIGN_VARIANTS;
+      next.set(shop.cat, v + 1);
+    }
+  }
+  return out;
+}
+
+/**
+ * Splits a wall of `bays` bays among its shops, in order along it, cutting halfway between
+ * neighbours (snapped to a bay so a board is never cut). Returns [fromBay, toBay, signCode]
+ * runs; signCode is 1 + the atlas cell, or 0 for a shop of unknown trade.
+ */
+export function shopRuns(shops: WallShop[], bays: number): [number, number, number][] {
+  const sorted = [...shops].sort((a, b) => a.t - b.t).slice(0, Math.max(bays, 1));
+  const n = sorted.length;
+  // The bay each shop's board centres on: nearest to its point, in order, one each.
+  const at = sorted.map((s) => Math.min(bays - 1, Math.max(0, Math.floor(s.t * bays))));
+  for (let i = 1; i < n; i++) at[i] = Math.max(at[i], at[i - 1] + 1);
+  for (let i = n - 1; i >= 0; i--) at[i] = Math.min(at[i], bays - (n - i));
+  const runs: [number, number, number][] = [];
+  sorted.forEach((s, i) => {
+    const from = i === 0 ? 0 : Math.floor((at[i - 1] + at[i]) / 2) + 1;
+    const to = i === n - 1 ? bays : Math.floor((at[i] + at[i + 1]) / 2) + 1;
+    let variant = s.variant;
+    // Two shops of one trade side by side get different names.
+    if (s.cat >= 0 && runs.at(-1)?.[2] === 1 + s.cat * SIGN_VARIANTS + variant) variant = (variant + 1) % SIGN_VARIANTS;
+    runs.push([from, to, s.cat < 0 ? 0 : 1 + s.cat * SIGN_VARIANTS + variant]);
+  });
+  return runs;
+}
+
 export function emitBuildings(
   sink: TileSink,
   terrain: Terrain,
   footprints: Footprint[],
   roads: RoadEdge[],
-): { buildings: number; shopWalls: number; roof: RoofProps } {
+  shops: ShopPoint[] = [],
+): { buildings: number; shopWalls: number; realShops: number; roof: RoofProps } {
   const roofProps: RoofProps = { tanks: [], stairs: [] };
   const facesShopStreet = shopFrontage(roads);
   const facesAnyStreet = shopFrontage(roads, ANY_STREET);
+  const wallShops = assignShops(footprints, shops, facesAnyStreet, shopFrontage(roads, ANY_STREET, SET_BACK_SHOP_M));
   let count = 0;
   let shopWalls = 0;
-  for (const f of footprints) {
+  let realShops = 0;
+  footprints.forEach((f, fi) => {
     const all = f.polys.flatMap((p) => p.outer);
     const cx = all.reduce((a, p) => a + p[0], 0) / all.length;
     const cy = all.reduce((a, p) => a + p[1], 0) / all.length;
     const b = sink.at([cx, cy], "building");
-    if (!b) continue;
+    if (!b) return;
     count++;
     const color = f.worship ? WORSHIP_COLOUR : FACADE[Math.floor(hash01(f.seed + 7) * FACADE.length)];
     // Sit on the lowest ground under the footprint; walls go 0.5 m below so no gap shows.
@@ -432,8 +560,11 @@ export function emitBuildings(
     // Flat concrete roofs with a parapet; the walls simply carry on above the roof (they are
     // double-sided, so the inside of the parapet needs no extra triangles).
     const wallTop = smallHome ? top : top + PARAPET_M;
-    for (const poly of f.polys)
-      for (const r of [poly.outer, ...poly.holes])
+    f.polys.forEach((poly, pi) => {
+      for (const r of [poly.outer, ...poly.holes]) {
+        // Bays are numbered on round the ring, so a frontage split into several edges (common in
+        // footprint data) doesn't repeat the same bay pattern and sign on every edge.
+        let off = 0;
         for (let k = 0; k < r.length; k++) {
           const p = r[k];
           const q = r[(k + 1) % r.length];
@@ -442,26 +573,43 @@ export function emitBuildings(
           // Walls too short for a window get none (bays 0).
           const bays = len < 2.2 ? 0 : Math.max(1, Math.round(len / BAY_M));
           // Outward normal: the side of the wall that isn't building.
-          const mid: XY = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-          const right: XY = [(q[1] - p[1]) / len, -(q[0] - p[0]) / len];
-          const probe: XY = [mid[0] + right[0] * 0.2, mid[1] + right[1] * 0.2];
-          const rightIsOutside = !(pointInRing(probe, poly.outer) && !poly.holes.some((h) => pointInRing(probe, h)));
-          const n: XY = rightIsOutside ? right : [-right[0], -right[1]];
+          const { n, rightIsOutside, mid } = wallNormal(poly, p, q, len);
+          const real = r === poly.outer ? wallShops.get(`${fi}:${pi}:${k}`) : undefined;
           let kind: number = f.worship ? FacadeKind.worship : FacadeKind.plain;
-          if (kind === FacadeKind.plain && !smallHome && r === poly.outer && len >= 3 && (f.commercial ? facesAnyStreet : facesShopStreet)(mid, n)) {
+          if (real || (kind === FacadeKind.plain && !smallHome && r === poly.outer && len >= 3 && (f.commercial ? facesAnyStreet : facesShopStreet)(mid, n))) {
             kind = FacadeKind.shop;
             shopWalls++;
           }
-          // Bays count left to right as seen from outside, so sign text never reads mirrored.
-          const [up, uq] = rightIsOutside ? [0, bays] : [bays, 0];
-          const fac = (u: number, y: number): [number, number, number, number] => [u / 256, Math.max(0, (y - ground) / (f.height / storeys)) / 64, seed, kind / 4];
-          const v0 = b.vertex(...toGame(p[0], p[1], base), color, fac(up, base));
-          const v1 = b.vertex(...toGame(q[0], q[1], base), color, fac(uq, base));
-          const v2 = b.vertex(...toGame(q[0], q[1], wallTop), color, fac(uq, wallTop));
-          const v3 = b.vertex(...toGame(p[0], p[1], wallTop), color, fac(up, wallTop));
-          b.tri(v0, v1, v2);
-          b.tri(v0, v2, v3);
+          // Real shops each get their stretch of the wall and their sign; other shop walls a
+          // random sign per bay (code 0).
+          const runs: [number, number, number][] = real ? shopRuns(real, bays) : [[0, bays, 0]];
+          if (real) realShops += runs.length;
+          for (const [from, to, code] of runs) {
+            const [t0, t1] = bays ? [from / bays, to / bays] : [0, 1];
+            const a: XY = [p[0] + (q[0] - p[0]) * t0, p[1] + (q[1] - p[1]) * t0];
+            const c: XY = [p[0] + (q[0] - p[0]) * t1, p[1] + (q[1] - p[1]) * t1];
+            // Bays count left to right as seen from outside, so sign text never reads mirrored.
+            const [ua, uc] = rightIsOutside ? [off + from, off + to] : [off + bays - from, off + bays - to];
+            // w also carries the run's own 0-1 coordinate in its fraction (left to right, seen from
+            // outside), so the shader can paint one board across a real shop's whole frontage.
+            const fac = (u: number, y: number): [number, number, number, number] => [
+              u / 256,
+              Math.max(0, (y - ground) / (f.height / storeys)) / 64,
+              seed,
+              (kind * 128 + code + 0.05 + 0.9 * (u === Math.min(ua, uc) ? 0 : 1)) / 512,
+            ];
+            const v0 = b.vertex(...toGame(a[0], a[1], base), color, fac(ua, base));
+            const v1 = b.vertex(...toGame(c[0], c[1], base), color, fac(uc, base));
+            const v2 = b.vertex(...toGame(c[0], c[1], wallTop), color, fac(uc, wallTop));
+            const v3 = b.vertex(...toGame(a[0], a[1], wallTop), color, fac(ua, wallTop));
+            b.tri(v0, v1, v2);
+            b.tri(v0, v2, v3);
+          }
+          // Wrap well inside u's 0-256 range.
+          off = (off + bays) % 128;
         }
+      }
+    });
     const roof = triangulate(f.polys);
     const roofColor: [number, number, number] = [color[0] * 0.8, color[1] * 0.8, color[2] * 0.8];
     const start = b.pos.length / 3;
@@ -469,12 +617,12 @@ export function emitBuildings(
     for (let k = 0; k < roof.indices.length; k += 3) b.triUp(start + roof.indices[k], start + roof.indices[k + 1], start + roof.indices[k + 2]);
 
     // Water tanks on most flat roofs, and a stair room on bigger buildings of 2+ storeys.
-    if (smallHome || f.worship) continue;
+    if (smallHome || f.worship) return;
     const main = f.polys.reduce((a, p) => (polyArea(p) > polyArea(a) ? p : a));
     const roofArea = polyArea(main);
-    if (roofArea < 40) continue;
+    if (roofArea < 40) return;
     const spots = roofSpots(main, 1.4, f.seed);
-    if (!spots.length) continue;
+    if (!spots.length) return;
     const pick = (salt: number) => spots[Math.floor(hash01(f.seed + salt) * spots.length)];
     const used: XY[] = [];
     if (storeys >= 2 && roofArea >= 80 && hash01(f.seed + 41) < 0.65) {
@@ -499,6 +647,6 @@ export function emitBuildings(
       const [gx, gy, gz] = toGame(at[0], at[1], top);
       roofProps.tanks.push(r2(gx), r2(gy), r2(gz), r2(0.85 + 0.4 * hash01(f.seed + 70 + t)));
     }
-  }
-  return { buildings: count, shopWalls, roof: roofProps };
+  });
+  return { buildings: count, shopWalls, realShops, roof: roofProps };
 }

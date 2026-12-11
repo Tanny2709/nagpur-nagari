@@ -1,6 +1,8 @@
 // Building facades drawn in the shader from the _FACADE attribute citygen writes on walls
 // (tools/citygen/src/buildings.ts): x = bays along the wall / 256, y = storeys above ground / 64,
-// z = per-building seed, w = kind / 4 (0 plain, 1 shopfront wall, 2 place of worship).
+// z = per-building seed, w = (kind * 128 + sign + 0.05 + 0.9 * s) / 512: kind 0 plain, 1 shopfront
+// wall, 2 place of worship; sign 0 for any board, else 1 + the atlas cell of a real shop's trade
+// (signs.ts); s runs 0-1 across that shop's stretch of wall, for one board over its whole width.
 //
 // Floor bands, windows with sunshades (chajjas) and grilles, shop openings with rolling shutters
 // and sign boards with invented shop names from a canvas atlas (signs.ts). At night (cityNight)
@@ -32,7 +34,15 @@ vec3 cityGlow = vec3(0.0);
   float u = vFacade.x * 256.0;
   float v = vFacade.y * 64.0;
   float seed = vFacade.z;
-  float kind = floor(vFacade.w * 4.0 + 0.5);
+  float code = floor(vFacade.w * 512.0);
+  float kind = floor(code / 128.0);
+  float signCode = code - kind * 128.0;
+  // A real shop's width in bays, from how fast u and s change on screen (they change together
+  // along a wall). Taken here, outside any branch, where derivatives are well defined.
+  float runS = clamp((fract(vFacade.w * 512.0) - 0.05) / 0.9, 0.0, 1.0);
+  float gradS = length(vec2(dFdx(runS), dFdy(runS)));
+  float runLen = gradS > 1e-6 ? length(vec2(dFdx(u), dFdy(u))) / gradS : 1.0;
+  runLen = max(1.0, floor(runLen + 0.5));
   vec3 wall = diffuseColor.rgb;
   vec3 col = wall;
   bool isWall = abs(normalize(vCityNormal).y) < 0.5;
@@ -55,12 +65,25 @@ vec3 cityGlow = vec3(0.0);
     } else if (kind > 0.5 && v > 0.0 && storey < 0.5) {
       // Ground-floor shop: an opening per bay, open or shuttered, and a sign board above.
       float inBay = step(0.05, fu) * step(fu, 0.95);
+      bool isReal = signCode > 0.5;
+      if (isReal) {
+        // A real shop opens or shutters as one.
+        r = cityHash(vec2(floor(u - runS * runLen + 0.5), seed * 7.0)) * 0.8;
+      }
       if (fv > 0.75 && fv < 0.95) {
-        // One board per bay, picked from the atlas's 4 x 8 cells.
-        float idx = floor(cityHash(vec2(bay, seed * 53.0)) * 32.0);
+        // A real shop: one board across its frontage, its name once in the middle. Other
+        // shopfronts: a board per bay from any of the atlas's 4 x 16 cells.
+        float idx = isReal ? signCode - 1.0 : floor(cityHash(vec2(bay, seed * 53.0)) * 64.0);
         vec2 cell = vec2(mod(idx, 4.0), floor(idx / 4.0));
         vec2 suv = vec2(clamp((fu - 0.03) / 0.94, 0.0, 1.0), (fv - 0.75) / 0.2);
-        col = texture2D(citySigns, vec2((cell.x + suv.x) / 4.0, 1.0 - (cell.y + 1.0 - suv.y) / 8.0)).rgb;
+        if (isReal) {
+          float x = runS * runLen;
+          float tw = min(runLen, 1.3) * 0.94;
+          float tx = (x - (runLen - tw) * 0.5) / tw;
+          // Beyond the lettering: the board's own colour, from its left margin.
+          suv.x = tx < 0.0 || tx > 1.0 ? 0.012 : tx;
+        }
+        col = texture2D(citySigns, vec2((cell.x + suv.x) / 4.0, 1.0 - (cell.y + 1.0 - suv.y) / 16.0)).rgb;
         cityGlow = col * 0.55 * cityNight; // boards lit from above
         cityRough = 0.6;
       } else if (fv < 0.72 && inBay > 0.5) {

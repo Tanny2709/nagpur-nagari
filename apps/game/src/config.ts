@@ -33,6 +33,10 @@ export const BUILDINGS_CREDIT =
 export const LANDCOVER_CREDIT =
   "Land cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0)";
 
+// TODO-VERIFY (plan open item 8): Overture's preferred wording for Places.
+export const PLACES_CREDIT =
+  "Shop locations and trades: Overture Maps Foundation Places (CDLA-Permissive-2.0; includes Foursquare OS Places, Apache-2.0, and AllThePlaces, CC0). Shop names on signs are invented";
+
 // TODO-VERIFY (plan open item 8): exact attribution wording required by the Copernicus DEM licence.
 export const ELEVATION_CREDIT =
   "Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved";

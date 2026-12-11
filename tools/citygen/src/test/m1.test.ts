@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { loadArea } from "../areas.ts";
 import { build, type BuildResult } from "../build.ts";
 import { latestRawDate, readRaw } from "../fetch.ts";
+import { SHOP_CATEGORIES, SIGN_VARIANTS } from "../shops.ts";
 import { area, clipToRect, difference, intersect, pointInRegion, pointInRing, regionFromRings, toPolygons, triangulate, triangulationArea, union } from "../geom/poly.ts";
 import { groundRegions } from "../roads/surfaces.ts";
 import { rasterize } from "../terrain.ts";
@@ -132,6 +133,34 @@ suite("M1 build on real data", () => {
     // Main roads, plus bazaar streets where WorldCover sees built-up land.
     expect(manifest.stats.shopWalls).toBeGreaterThan(readRaw("m1", date!).landcover ? 150 : 20);
     for (const f of footprints) if (f.worship) expect(f.commercial).toBe(false);
+  });
+
+  it("puts real shops from Overture Places and OSM on walls, with their trade's sign", async () => {
+    const { sink, manifest } = await get();
+    const raw = readRaw("m1", date!);
+    if (!raw.places) return;
+    expect(manifest.shopCategories).toEqual([...SHOP_CATEGORIES]);
+    // Most mapped shops get a stretch of wall (the rest have no building or street nearby).
+    expect(manifest.stats.shopsMapped).toBeGreaterThan(300);
+    expect(manifest.stats.shopsOnWalls).toBeGreaterThan(manifest.stats.shopsMapped * 0.7);
+    expect(manifest.attribution.some((a) => a.includes("Overture Maps Foundation Places"))).toBe(true);
+    // Sign codes decode to a shopfront and a cell inside the atlas.
+    const codes = new Set<number>();
+    for (const t of sink.tiles.values()) {
+      const f = t.parts.get("building")?.facade ?? [];
+      for (let k = 3; k < f.length; k += 4) {
+        const code = Math.floor(f[k] * 512);
+        const [kind, sign] = [Math.floor(code / 128), code % 128];
+        expect(kind).toBeLessThanOrEqual(2);
+        if (sign) {
+          expect(kind).toBe(1);
+          expect(sign).toBeLessThanOrEqual(SHOP_CATEGORIES.length * SIGN_VARIANTS);
+          codes.add(sign);
+        }
+      }
+    }
+    // Many trades are represented, not just one.
+    expect(new Set([...codes].map((c) => Math.floor((c - 1) / SIGN_VARIANTS))).size).toBeGreaterThan(10);
   });
 
   it("places street lights and trees off the carriageway and out of buildings", async () => {

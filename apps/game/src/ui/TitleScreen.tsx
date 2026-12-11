@@ -1,5 +1,5 @@
 import { prefetchPlay } from "../play/load";
-import { BUILDINGS_CREDIT, ELEVATION_CREDIT, LANDCOVER_CREDIT, GAME_NAME, GAME_TITLE, OSM_CREDIT } from "../config";
+import { BUILDINGS_CREDIT, ELEVATION_CREDIT, LANDCOVER_CREDIT, PLACES_CREDIT, GAME_NAME, GAME_TITLE, OSM_CREDIT } from "../config";
 import type { Quality } from "../save";
 import { QUALITY, QUALITY_ORDER } from "../quality";
 import { startGame, updateSettings, useGame } from "../store";
@@ -111,6 +111,7 @@ function CreditsPanel({ onClose }: { onClose: () => void }) {
       </p>
       <p>{BUILDINGS_CREDIT}.</p>
       <p>{LANDCOVER_CREDIT}.</p>
+      <p>{PLACES_CREDIT}.</p>
       <p>{ELEVATION_CREDIT}.</p>
       <p className="hint">Third-party assets are listed in ASSET_LICENSES.md as they are added.</p>
     </Panel>

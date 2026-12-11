@@ -133,4 +133,5 @@ These are the things I'm not sure about. I won't guess.
 5. The Zero Mile Stone's real layout: the number and placement of the horse statues, its colours and the railing. v1's blockout guessed four horses at the corners.
 6. Variety Square's layout and the hoardings around it.
 7. Whether the Ramjhula railway over-bridge falls inside M1's 1 km area.
-8. The exact attribution wording for the Copernicus DEM, and for whichever building dataset D1 picks.
+8. The exact attribution wording for the Copernicus DEM, for whichever building dataset D1 picks, and for Overture Maps Places (our line names Overture with its source licences; check Overture's attribution page).
+9. **Shop data quality.** Shop positions and trades come from Overture Maps Places (approved by the owner on 11 Dec 2026). Its listings come from Meta, Microsoft and Foursquare and are sometimes stale or misplaced, and a few are clearly wrong (a Bangladeshi restaurant geocoded into Sitabuldi). We drop places under 0.5 confidence and anything marked closed. Spot-check a few streets on the ground.
