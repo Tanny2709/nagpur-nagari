@@ -51,18 +51,23 @@ A free, single-player 3D open world set in real Nagpur that runs in the browser.
     (citygen checks it and warns if a build drops below 90%). Shopfronts no longer sink below the
     footpath on a slope.
   - **The Metro as transport.** Walk up to any station (there's a staircase, an escalator and an
-    entrance canopy), buy a ticket with coins, and either ride the train (the camera glides the
-    line, with a Skip) or fast-travel straight to any of the 24 stations. The fare goes by distance.
+    entrance canopy), buy a ticket with coins, and either **ride the train** or fast-travel to any of
+    the 24 stations. On a ride the train runs along the line **stopping at every station in between**,
+    and the city streams past you from up on the deck — not a grey void. The fare goes by distance.
   - **Food places and shops you can enter.** Hundreds of real food places (restaurants, tea stalls,
     sweet shops) and stores sit at their real spots with invented names; walk up and a counter opens
     to buy food (energy + the diary), clothes or scooter paint with coins.
-  - **People who sound like Nagpur.** Passers-by chat in friendly Nagpuri/Marathi (a curated set,
-    with a synthesised voice — no recordings), and vendors call you over to buy in Vidarbha Marathi
-    when you come near their stall or shop.
+  - **People who sound like Nagpur.** Passers-by speak **in voice** (no text boxes) in friendly
+    Vidarbha Marathi that's **generated, so it never repeats**; a synthesised voice (no recordings).
+    Vendors keep **calling you over** to buy in Marathi as you come near their stall or shop. A
+    special **storyteller NPC** (गप्पिष्ट काका) by the Zero Mile Stone chats to you in endless,
+    varied Vidarbha Marathi with a subtitle. Voices sit above the music in the mix.
   - **Street life, GTA-style but gentle.** F shoves the person ahead of you (they fall, get up and
     hurry off); G snatches a nearby vehicle off the road to drive. A light police "heat" (wanted
-    stars) builds up and fines you if it maxes out. Non-lethal, no weapons, and off near places of
-    worship.
+    stars) builds up and fines you if it maxes out. Non-lethal, no weapons, and off near **any mapped
+    place of worship**.
+  - **Flyovers** now have an approach that ramps all the way down to the ground (no deck ending in
+    mid-air), and buildings on slopes no longer sink below the footpath.
   - TODO-VERIFY: the Metro fares, food menus and the Marathi phrase/vendor lines (a Vidarbha speaker
     should check them). Deeper building LOD and driving-feel tuning on the big area are still to come.
 
