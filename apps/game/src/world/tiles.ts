@@ -5,7 +5,24 @@
  * things placed on the ground to follow), bumping `version` on each change; and numbers for the
  * debug panel.
  */
-export const cityStream = { places: [] as { name: string; x: number; z: number }[], tiles: new Set<string>(), version: 0, tileSize: 250, loaded: 0, loading: 0, total: 0, bytes: 0, lastAddMs: 0 };
+export const cityStream = { bounds: undefined as { minX: number; maxX: number; minZ: number; maxZ: number } | undefined, places: [] as { name: string; x: number; z: number }[], tiles: new Set<string>(), version: 0, tileSize: 250, loaded: 0, loading: 0, total: 0, bytes: 0, lastAddMs: 0 };
+
+/** How far (m) inside the area's edge the player is held: past it there's no ground. */
+export const EDGE_MARGIN_M = 20;
+
+/** Metres from (x, z) to the edge of the built area (negative outside it; Infinity before it's known). */
+export function edgeDistance(x: number, z: number, b = cityStream.bounds) {
+  if (!b) return Infinity;
+  return Math.min(x - b.minX, b.maxX - x, z - b.minZ, b.maxZ - z);
+}
+
+/** (x, z) moved inside the area's edge less EDGE_MARGIN_M, or undefined if it's already inside. */
+export function keepInside(x: number, z: number, b = cityStream.bounds): { x: number; z: number } | undefined {
+  if (!b) return undefined;
+  const m = EDGE_MARGIN_M;
+  const cx = Math.min(b.maxX - m, Math.max(b.minX + m, x)), cz = Math.min(b.maxZ - m, Math.max(b.minZ + m, z));
+  return cx === x && cz === z ? undefined : { x: cx, z: cz };
+}
 
 /** The tile id (citygen's "i_j") that (x, z) is on. */
 export function tileAt(x: number, z: number, size = cityStream.tileSize) {

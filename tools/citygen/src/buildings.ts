@@ -316,9 +316,17 @@ function splitIntoCells(r: Region, cell: number): Map<string, Region> {
   const pts = r.flat();
   if (!pts.length) return out;
   const S = 100; // Region is in centimetres
-  const minX = Math.floor(Math.min(...pts.map((p) => p.x)) / S / cell) * cell;
-  const minY = Math.floor(Math.min(...pts.map((p) => p.y)) / S / cell) * cell;
-  const span = Math.max(Math.max(...pts.map((p) => p.x)) / S - minX, Math.max(...pts.map((p) => p.y)) / S - minY);
+  // A loop, not Math.min(...pts): a big area's road network has more points than fit as arguments.
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of pts) {
+    if (p.x < x0) x0 = p.x;
+    if (p.x > x1) x1 = p.x;
+    if (p.y < y0) y0 = p.y;
+    if (p.y > y1) y1 = p.y;
+  }
+  const minX = Math.floor(x0 / S / cell) * cell;
+  const minY = Math.floor(y0 / S / cell) * cell;
+  const span = Math.max(x1 / S - minX, y1 / S - minY);
   let size = cell;
   while (size < span) size *= 2;
   const split = (piece: Region, x: number, y: number, s: number) => {

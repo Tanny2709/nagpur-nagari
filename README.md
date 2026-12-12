@@ -36,6 +36,10 @@ A free, single-player 3D open world set in real Nagpur that runs in the browser.
     and challenges done.
   - **Auto graphics.** Picked for the device from its GPU, memory and cores. It steps down a
     level if the frame rate stays under 24 fps.
+  - **Kerbs and the edge of the city.** Vehicles ride up onto footpaths and over medians, up to
+    0.32 m. At the edge of the built area a haze closes in and you're stopped 20 m short, with a
+    message, instead of riding off the end of the world. If the browser drops the 3D view (a
+    phone short of graphics memory), a message offers a reload instead of a blank screen.
   - **Benchmark.** `/?bench` gives a report to copy into
     [docs/perf-report.md](docs/perf-report.md), which has the laptop's results. The three real
     devices are still to be run.

@@ -6,6 +6,8 @@
 // ball at each wheel, so it rolls up kerbs and can't push its nose through walls. Either way
 // the body turns with the heading and its centre sits BODY_UP above the ground.
 
+import { keepInside } from "../world/tiles";
+import { toast } from "../game/progress";
 import { equipped } from "../game/progress";
 import { energy, useActivity } from "../game/activities";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -54,10 +56,17 @@ const LOOK_HONK_S = 1.6;
 
 const LOOK = { shirt: "#ff8c1a", trousers: "#2f3640", skin: "#b07a4f", hair: "#1e1a17", shoes: "#4a3426" };
 const UP = new Vector3(0, 1, 0);
+/** Kerbs a vehicle mounts by itself (m): footpaths are 0.15 above the ground they stand on and medians 0.25 (citygen surfaces.ts), and the road sits a little lower, so kerb faces measure 0.2-0.3 m. */
+const MAX_STEP_TWO_WHEELER_M = 0.32;
+const MAX_STEP_M = 0.32;
+/** How far above the vehicle's base the kerb probe starts. */
+const STEP_PROBE_M = 0.5;
 
 /** Where the player is this frame, for the traffic and walkers to react to, the HUD and the debug panel. */
 export const playerPose = {
   x: 0,
+  /** The body's centre height (m). */
+  y: 0,
   z: 0,
   /** Facing (radians): 0 is +z (south), PI is north. */
   heading: Math.PI,
@@ -83,6 +92,18 @@ if (typeof window !== "undefined" && DEBUG_AT_START) {
   w.nagariPlayer = playerPose;
   w.nagariTeleport = (x, z) => void (teleportTo = { x, z });
 }
+let lastEdgeNotice = 0;
+/** Says why the player can't go on, at most every 8 s. */
+function edgeNotice() {
+  const now = performance.now();
+  if (now - lastEdgeNotice < 8000) return;
+  lastEdgeNotice = now;
+  toast("That's the edge of the city for now: turn back", 4);
+}
+
+/** Debug: ground height at (x, z), set once the physics world exists. */
+let debugGround: ((x: number, z: number) => number | undefined) | undefined;
+if (typeof window !== "undefined" && DEBUG_AT_START) (window as unknown as { nagariGround: (x: number, z: number) => number | undefined }).nagariGround = (x, z) => debugGround?.(x, z);
 /** Moves the player (on foot) to (x, z) next frame: the benchmark's stops. */
 export const teleportPlayer = (x: number, z: number) => void (teleportTo = { x, z });
 
@@ -149,6 +170,7 @@ export function LocalPlayer() {
   useEffect(() => () => s.current.drive?.sound.stop(), []);
   const { camera } = useThree();
   const rapierCtx = useRapier();
+  debugGround = (x, z) => groundAt(rapierCtx, x, z);
   const q = useMemo(() => new Quaternion(), []);
 
   useFrame((state, rawDt) => {
@@ -162,6 +184,7 @@ export function LocalPlayer() {
     pollGamepad(dt);
     const move = readMove();
     playerPose.x = pos.x;
+    playerPose.y = pos.y;
     playerPose.z = pos.z;
     playerPose.heading = st.heading;
     playerPose.ready = true;
@@ -182,6 +205,16 @@ export function LocalPlayer() {
       return;
     }
 
+    // The edge of the built area: no further (past it there's no ground to stand or ride on).
+    const inside = st.mode === "walk" && teleportTo ? undefined : keepInside(pos.x, pos.z);
+    if (inside) {
+      rb.setTranslation({ x: inside.x, y: pos.y, z: inside.z }, true);
+      rb.setLinvel({ x: 0, y: vel.y, z: 0 }, true);
+      st.vx = st.vz = 0;
+      if (st.drive) st.drive.dyn.speed = 0;
+      edgeNotice();
+    }
+
     /**
      * Distance down from (x, y, z) to the city's surface (or, with `any`, to anything but the
      * player), or undefined within `max`.
@@ -192,6 +225,34 @@ export function LocalPlayer() {
       return hit ? { toi: hit.timeOfImpact, n: hit.normal, handle: hit.collider.handle } : undefined;
     };
     const fwdX = Math.sin(st.heading), fwdZ = Math.cos(st.heading);
+    /**
+     * Kerbs: the wheel balls alone don't roll up a footpath's edge, and the body would butt into
+     * it. Just ahead of the leading wheels, look for a flat surface a little higher than the one
+     * the vehicle stands on (a footpath, a median); if it's low enough to mount, the upward speed
+     * that lifts the vehicle onto it in about a tenth of a second. Walls and anything taller stop it.
+     */
+    const stepUp = (dv: Driving) => {
+      const v = dv.dyn.speed;
+      if (Math.abs(v) < 0.3) return 0;
+      const sgn = Math.sign(v);
+      const spec = dv.spec;
+      const reach = spec.body.hz + 0.12 + Math.min(0.6, Math.abs(v) * 0.06);
+      const base = pos.y - BODY_UP;
+      let rise = 0;
+      // Probe at the middle, and for a wide vehicle at each side, of the leading end.
+      const sides = spec.twoWheeler ? [0] : [-spec.body.hx * 0.8, 0, spec.body.hx * 0.8];
+      for (const off of sides) {
+        const x = pos.x + fwdX * reach * sgn + Math.cos(st.heading) * off;
+        const z = pos.z + fwdZ * reach * sgn - Math.sin(st.heading) * off;
+        const top = base + STEP_PROBE_M;
+        const hit = down(x, top, z, STEP_PROBE_M + 0.1);
+        if (!hit || hit.toi < 0.02 || hit.n.y < 0.85) continue; // nothing there, a wall, or a slope edge
+        rise = Math.max(rise, STEP_PROBE_M - hit.toi);
+      }
+      const max = spec.twoWheeler ? MAX_STEP_TWO_WHEELER_M : MAX_STEP_M;
+      if (rise < 0.05 || rise > max) return 0;
+      return (rise + 0.03) / 0.1;
+    };
     // Left of the body (+x in its frame) is (cos h, -sin h) in the world.
     const leftX = Math.cos(st.heading), leftZ = -Math.sin(st.heading);
 
@@ -305,7 +366,7 @@ export function LocalPlayer() {
       d.dyn.step(dt, { throttle, steer: move.right });
       d.engine.update(dt, d.dyn.speed, throttle);
       st.heading -= d.dyn.yawRate * dt;
-      rb.setLinvel({ x: Math.sin(st.heading) * d.dyn.speed, y: vel.y, z: Math.cos(st.heading) * d.dyn.speed }, true);
+      rb.setLinvel({ x: Math.sin(st.heading) * d.dyn.speed, y: Math.max(vel.y, stepUp(d)), z: Math.cos(st.heading) * d.dyn.speed }, true);
     }
     rb.setRotation(q.setFromAxisAngle(UP, st.heading), true);
 

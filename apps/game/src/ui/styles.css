@@ -857,3 +857,29 @@ body,
   width: 100%;
   box-sizing: border-box;
 }
+.context-lost {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  text-align: center;
+  background: rgb(27 20 16 / 0.92);
+  color: #fff8ef;
+  padding: 24px;
+  z-index: 50;
+}
+.context-lost p {
+  margin: 0;
+}
+.context-lost button {
+  justify-self: center;
+  font: inherit;
+  font-weight: 700;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 22px;
+  background: #ff8c1a;
+  color: #1b1410;
+  cursor: pointer;
+}

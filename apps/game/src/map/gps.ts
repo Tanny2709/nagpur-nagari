@@ -4,6 +4,7 @@
 
 import { create } from "zustand";
 import { useGame } from "../store";
+import { DEBUG_AT_START } from "../debug";
 import { progress, type Route } from "./route";
 import type { CityMap } from "./cityMap";
 
@@ -26,6 +27,7 @@ export interface GpsState {
 }
 
 export const useGps = create<GpsState>(() => ({ along: 0, arrived: false, noRoute: false }));
+if (typeof window !== "undefined" && DEBUG_AT_START) (window as unknown as { nagariGps: typeof useGps }).nagariGps = useGps;
 
 let lastPlan = 0;
 let seg = 0;

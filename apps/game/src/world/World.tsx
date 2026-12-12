@@ -127,6 +127,7 @@ export function World({ area }: { area: string }) {
         st.manifest = manifest;
         cityStream.tileSize = manifest.tileSize;
         cityStream.places = manifest.places ?? [];
+        cityStream.bounds = manifest.bounds;
         const spawn = START_AT ?? SPAWN;
         for (const t of manifest.tiles) if (tileDistance(t, manifest.tileSize, spawn.x, spawn.z) < START_RADIUS_M) st.startSet.add(t.id);
         cityStream.total = manifest.tiles.length;

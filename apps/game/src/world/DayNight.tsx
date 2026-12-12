@@ -1,6 +1,8 @@
 // Runs the clock and the weather, and sets the sky, fog and lights from them each frame (sky.ts,
 // weather.ts): clouds grey the sky and dim the sun, haze and rain draw the fog in.
 
+import { edgeDistance } from "./tiles";
+import { playerPose } from "../player/LocalPlayer";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { Color, type DirectionalLight, Fog, type HemisphereLight } from "three";
@@ -13,6 +15,7 @@ const OVERCAST = new Color("#8d9196");
 /** Fog starts this far out (m) in clear weather, and comes in to FOG_NEAR_RAIN in haze or rain. */
 const FOG_NEAR = 120;
 const FOG_NEAR_RAIN = 25;
+const EDGE_HAZE_M = 60;
 
 const GROUND_DAY = new Color("#8a7350");
 // City glow from below at night: the warm haze of street and shop lights.
@@ -52,7 +55,14 @@ export function DayNight({ fogFar }: { fogFar: number }) {
     background.copy(sky.sky).lerp(grey, weather.cloud * 0.8);
     if (weather.flash > 0) background.lerp(new Color("#dfe6ff"), weather.flash * 0.6);
     skyUniform.value.copy(background);
-    if (scene.fog instanceof Fog) scene.fog.near = FOG_NEAR + (FOG_NEAR_RAIN - FOG_NEAR) * Math.max(weather.haze * 0.6, weather.rain);
+    if (scene.fog instanceof Fog) {
+      scene.fog.near = FOG_NEAR + (FOG_NEAR_RAIN - FOG_NEAR) * Math.max(weather.haze * 0.6, weather.rain);
+      // Near the edge of the built area, a haze closes in so there's never a view off the end of
+      // the world: it reaches EDGE_HAZE_M past the edge at most.
+      const edge = edgeDistance(playerPose.x, playerPose.z);
+      scene.fog.far = Math.min(fogFar, Math.max(70, edge + EDGE_HAZE_M));
+      scene.fog.near = Math.min(scene.fog.near, scene.fog.far * 0.35);
+    }
     if (hemi.current) {
       hemi.current.intensity = sky.hemi * (1 - 0.2 * weather.cloud) + weather.flash * 2.5;
       hemi.current.color.copy(sky.sky).lerp(new Color("#fff4e0"), 1 - sky.night * 0.6);

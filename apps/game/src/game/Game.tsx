@@ -34,6 +34,9 @@ export function Game() {
   const quality = useGame((s) => s.settings.quality);
   const cityReady = useGame((s) => s.city?.status === "ready");
   const wrap = useRef<HTMLDivElement>(null);
+  // The browser can take the 3D view away (a phone short of graphics memory): say so, and offer
+  // a reload rather than leave a blank screen.
+  const [lost, setLost] = useState(false);
   useEffect(() => (wrap.current ? bindCameraDrag(wrap.current) : undefined), []);
   useEffect(() => setSurfaceDetail(quality), [quality]);
   const sound = useGame((s) => s.settings.sound);
@@ -63,6 +66,13 @@ export function Game() {
           powerPreference: "high-performance",
         }}
         camera={{ fov: 60, near: 0.1, far: 1500, position: [0, 6, 20] }}
+        onCreated={({ gl }) => {
+          gl.domElement.addEventListener("webglcontextlost", (e) => {
+            e.preventDefault();
+            setLost(true);
+          });
+          gl.domElement.addEventListener("webglcontextrestored", () => setLost(false));
+        }}
       >
         <DayNight fogFar={QUALITY[quality].fogFar} />
         <WeatherView quality={quality} />
@@ -98,6 +108,13 @@ export function Game() {
         <PhotoTaker />
         <Listener />
       </Canvas>
+      {lost && (
+        <div className="context-lost" role="alert" data-testid="context-lost">
+          <p>The graphics stopped: the device ran short of memory.</p>
+          <p>Your coins and unlocks are saved. Reload to carry on, or try a lower Graphics setting.</p>
+          <button onClick={() => location.reload()}>Reload</button>
+        </div>
+      )}
     </div>
   );
 }

@@ -287,3 +287,16 @@ describe("coins, unlocks and the save", () => {
     expect(owns(ITEMS[0], [])).toBe(true);
   });
 });
+
+describe("the edge of the city", () => {
+  it("knows how far the edge is and holds the player inside it", async () => {
+    const { edgeDistance, keepInside, EDGE_MARGIN_M } = await import("../world/tiles");
+    const b = { minX: -100, maxX: 100, minZ: -50, maxZ: 50 };
+    expect(edgeDistance(0, 0, b)).toBe(50);
+    expect(edgeDistance(0, 60, b)).toBe(-10);
+    expect(edgeDistance(0, 0, undefined)).toBe(Infinity);
+    expect(keepInside(0, 0, b)).toBeUndefined();
+    expect(keepInside(0, 45, b)).toEqual({ x: 0, z: 50 - EDGE_MARGIN_M });
+    expect(keepInside(-200, -200, b)).toEqual({ x: -100 + EDGE_MARGIN_M, z: -50 + EDGE_MARGIN_M });
+  });
+});
