@@ -106,8 +106,10 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
       if (d < CHATTER_RANGE_M && w.moving && chatterable.length < 24) chatterable.push(i);
       busy += Math.max(0, 1 - d / BUSY_M);
       const s = crowd.scale[i] * Math.max(1e-4, Math.min(1, (PEOPLE_DRAW_M - d) / PEOPLE_FADE_M));
-      dummy.position.set(pose.x, pose.y, pose.z);
-      dummy.rotation.set(0, pose.heading, 0);
+      // Shoved over (P6): lie on the ground, then get up.
+      const down = w.down > 0;
+      dummy.position.set(pose.x, down ? pose.y + 0.35 : pose.y, pose.z);
+      dummy.rotation.set(down ? -Math.PI / 2 : 0, pose.heading, 0);
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
       const { mesh, index } = crowd.slot[i];

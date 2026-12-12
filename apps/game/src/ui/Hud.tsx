@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { input, onUiAction } from "../input";
 import { Minimap } from "./Minimap";
 import { RadioControl } from "./RadioControl";
-import { Coins, FoodStall, MinigameHud, ShopView, Toasts } from "./ActivityUi";
+import { Coins, FoodStall, MinigameHud, ShopView, Toasts, Wanted } from "./ActivityUi";
 import { ChallengeHud } from "./PhoneApps";
 import { MetroView } from "./MetroView";
 import { useActivity } from "../game/activities";
@@ -50,7 +50,7 @@ export function Hud() {
   return (
     <div className="hud">
       <div className="topbar">
-        <strong>{GAME_NAME}</strong> · <Place /> · <Clock /> · <span data-testid="fps">{fps}</span> fps · <Coins />
+        <strong>{GAME_NAME}</strong> · <Place /> · <Clock /> · <span data-testid="fps">{fps}</span> fps · <Coins /> <Wanted />
         <span className="topbar-buttons">
           <button className="menu-btn" onClick={() => toggle("mapOpen")} data-testid="map-btn">
             Map

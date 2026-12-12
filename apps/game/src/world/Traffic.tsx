@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Color, InstancedMesh, Object3D, Vector3 } from "three";
 import { mulberry32 } from "../game/math";
 import { playerPose } from "../player/LocalPlayer";
+import { DEBUG_AT_START } from "../debug";
 import { cityFile } from "./cityData";
 import { KIND_ORDER, type Observer, TrafficSim, type VehicleKind } from "./trafficSim";
 import { HORN_RANGE_M, Horns } from "./horns";
@@ -90,6 +91,17 @@ export function Traffic({ area, count }: { area: string; count: number }) {
     else obs.obstacle = undefined;
     obs.blockers = street.blockers;
     street.traffic = sim;
+    if (DEBUG_AT_START)
+      (window as unknown as { nagariNearestVehicle: () => { x: number; z: number; speed: number } | undefined }).nagariNearestVehicle = () => {
+        let best: { x: number; z: number; speed: number } | undefined;
+        let bd = Infinity;
+        for (let i = 0; i < sim.vehicles.length; i++) {
+          sim.pose(i, pose);
+          const d = Math.hypot(pose.x - playerPose.x, pose.z - playerPose.z);
+          if (d < bd) [bd, best] = [d, { x: pose.x, z: pose.z, speed: sim.vehicles[i].speed }];
+        }
+        return best;
+      };
     sim.step(Math.min(dt, 0.1), obs);
     for (const h of sim.honks) {
       sim.pose(h.vehicle, pose);

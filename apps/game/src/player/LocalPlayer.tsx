@@ -107,6 +107,10 @@ if (typeof window !== "undefined" && DEBUG_AT_START) (window as unknown as { nag
 /** Moves the player (on foot) to (x, z) next frame: the benchmark's stops. */
 export const teleportPlayer = (x: number, z: number) => void (teleportTo = { x, z });
 
+/** A vehicle to get straight onto (a carjack, P6): consumed next frame by the player. */
+let enterRequest: ParkedVehicle | undefined;
+export const requestEnter = (v: ParkedVehicle) => void (enterRequest = v);
+
 /** A vehicle being driven, with its handling, engine and sound, and the suspension's state. */
 interface Driving {
   from: ParkedVehicle;
@@ -313,6 +317,11 @@ export function LocalPlayer() {
       if (st.mode === "walk" && near && Number.isFinite(near.y)) getOn(near);
       else if (st.drive && Math.abs(st.drive.dyn.speed) < GET_OFF_BELOW) getOff(st.drive);
       else if (st.mode === "walk") useActivity.getState().near?.start();
+    }
+    // A snatched vehicle (P6): get straight on it.
+    if (enterRequest && st.mode === "walk" && Number.isFinite(enterRequest.y)) {
+      getOn(enterRequest);
+      enterRequest = undefined;
     }
 
     // On the ground: a short ray under the body finds it, and not just after a jump. The

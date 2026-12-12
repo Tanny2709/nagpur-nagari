@@ -9,6 +9,7 @@ import { useMinigameHud } from "../game/minigame";
 import { bump, equip, has, spend, stat, toast, unlock, useToasts } from "../game/progress";
 import { parked } from "../vehicles/parked";
 import { onUiAction } from "../input";
+import { stars, useHeat } from "../game/streetActions";
 import { useGame } from "../store";
 
 export function Toasts() {
@@ -29,6 +30,19 @@ export function Coins() {
   return (
     <span className="coins" data-testid="coins" title="Coins">
       🪙 {coins}
+    </span>
+  );
+}
+
+/** Police "heat" from street trouble (P6): wanted stars, shown only when there's any. */
+export function Wanted() {
+  const heat = useHeat((s) => s.heat);
+  const n = stars(heat);
+  if (n <= 0) return null;
+  return (
+    <span className="wanted" data-testid="wanted" title="Police heat">
+      {"★".repeat(n)}
+      {"☆".repeat(3 - n)}
     </span>
   );
 }

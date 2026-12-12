@@ -25,7 +25,7 @@ export const input = {
   /** A minigame or menu has the controls: the player stands still (game/activities.ts). */
   frozen: false,
   /** Gamepad, refreshed by pollGamepad() each frame. */
-  pad: { connected: false, x: 0, y: 0, throttle: 0, run: false, jump: false },
+  pad: { connected: false, x: 0, y: 0, throttle: 0, run: false, jump: false, punch: false },
 };
 
 export const PITCH_MIN = -0.25;
@@ -108,7 +108,7 @@ export function pollGamepad(dt: number) {
   const gp = [...pads].find((p) => p && p.connected && p.mapping === "standard") ?? [...pads].find((p) => p?.connected);
   const pad = input.pad;
   if (!gp) {
-    Object.assign(pad, { connected: false, x: 0, y: 0, throttle: 0, run: false, jump: false });
+    Object.assign(pad, { connected: false, x: 0, y: 0, throttle: 0, run: false, jump: false, punch: false });
     padWasDown = [];
     return;
   }
@@ -123,6 +123,7 @@ export function pollGamepad(dt: number) {
   pad.throttle = val(7) - val(6);
   pad.run = btn(1) || btn(10);
   pad.jump = btn(0);
+  pad.punch = btn(2); // X: shove (P6)
   if (pressed(3)) input.interactQueued = true;
   if (pressed(9)) uiAction("map");
   if (pressed(8)) uiAction("phone");

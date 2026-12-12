@@ -675,6 +675,31 @@ export class TrafficSim {
   pose(i: number, out: { x: number; y: number; z: number; heading: number }) {
     this.poseOf(this.vehicles[i], out);
   }
+
+  /**
+   * Snatch the nearest drivable vehicle within `range` of (x, z) that isn't going fast (P6): remove
+   * it from the traffic and hand back where it is, which way it faces, and the drive kind. Buses,
+   * tempos and cycles can't be taken. Returns undefined if there's nothing to take.
+   */
+  carjackNear(x: number, z: number, range: number): { x: number; y: number; z: number; heading: number; kind: "car" | "auto" | "motorbike" } | undefined {
+    const map: Partial<Record<VehicleKind, "car" | "auto" | "motorbike">> = { car: "car", auto: "auto", bike: "motorbike" };
+    const p = this.scratch;
+    let best = -1;
+    let bestD = range;
+    for (let i = 0; i < this.vehicles.length; i++) {
+      const v = this.vehicles[i];
+      if (!map[v.kind] || v.speed > 14) continue;
+      this.poseOf(v, p);
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < bestD) [best, bestD] = [i, d];
+    }
+    if (best < 0) return undefined;
+    const taken = this.vehicles[best];
+    const out = { x: 0, y: 0, z: 0, heading: 0 };
+    this.poseOf(taken, out);
+    this.vehicles.splice(best, 1);
+    return { ...out, kind: map[taken.kind]! };
+  }
 }
 
 /** Gap to someone of `radius` at (x, z) if they are in this vehicle's path within 40 m. */

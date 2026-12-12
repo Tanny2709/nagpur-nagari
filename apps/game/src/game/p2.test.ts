@@ -84,3 +84,34 @@ describe("metro transport (P3)", () => {
     expect(ridePath(metro, north, east).length).toBe(2);
   });
 });
+
+import { addHeat, stars, stepHeat, useHeat, violenceAllowed } from "./streetActions";
+
+describe("street heat (P6)", () => {
+  it("turns heat into 0-3 wanted stars", () => {
+    expect(stars(0)).toBe(0);
+    expect(stars(10)).toBe(1);
+    expect(stars(50)).toBe(2);
+    expect(stars(100)).toBe(3);
+  });
+
+  it("rises on trouble, cools when you lie low, and busts you (coins) at the top", () => {
+    useHeat.setState({ heat: 0 });
+    addHeat(45);
+    expect(useHeat.getState().heat).toBe(45);
+    // Lie low: a few seconds with no crime and it cools.
+    stepHeat(4, 100, () => {});
+    expect(useHeat.getState().heat).toBeLessThan(45);
+    // Max out and it busts you, taking coins and resetting.
+    addHeat(100);
+    let fined = 0;
+    stepHeat(0.016, 100, (n) => (fined = n));
+    expect(fined).toBeGreaterThan(0);
+    expect(useHeat.getState().heat).toBeLessThan(100);
+  });
+
+  it("forbids violence near a place of worship (Deekshabhoomi)", () => {
+    expect(violenceAllowed(0, 0).ok).toBe(true);
+    expect(violenceAllowed(-1425, 2387).ok).toBe(false);
+  });
+});

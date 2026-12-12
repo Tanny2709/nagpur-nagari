@@ -55,6 +55,9 @@ export interface Walker {
   dodge: number;
   /** Next link chosen while waiting to take it, and its direction. */
   pending?: { link: number; dir: 1 | -1 };
+  /** Seconds left lying on the ground after being shoved (P6), then seconds spent fleeing faster. */
+  down: number;
+  flee: number;
 }
 
 export interface WalkObserver {
@@ -160,6 +163,8 @@ export class WalkSim {
         phase: this.rand() * Math.PI * 2,
         look: this.rand() < 0.45 ? 1 : 0,
         dodge: 0,
+        down: 0,
+        flee: 0,
       };
       if (obs && hidden) {
         // Never in sight: someone appearing from nothing on screen would give the game away.
@@ -214,6 +219,14 @@ export class WalkSim {
     }
     for (let i = 0; i < this.walkers.length; i++) {
       const w = this.walkers[i];
+      // Shoved over (P6): lie still, then get up and hurry off for a few seconds.
+      if (w.down > 0) {
+        w.down -= dt;
+        w.moving = false;
+        if (w.down <= 0) w.flee = 3.5;
+        continue;
+      }
+      if (w.flee > 0) w.flee -= dt;
       if (w.pending) {
         // At the kerb, waiting to cross.
         w.wait += dt;
@@ -232,7 +245,7 @@ export class WalkSim {
       }
       if (w.dodge) w.dodge = Math.sign(w.dodge) * Math.max(0, Math.abs(w.dodge) - 0.25 * dt);
       w.moving = true;
-      const pace = this.g.links[w.link].kind === WalkKind.crossing ? 1.25 : 1;
+      const pace = (this.g.links[w.link].kind === WalkKind.crossing ? 1.25 : 1) * (w.flee > 0 ? 1.9 : 1);
       w.s += w.dir * w.speed * pace * dt;
       w.phase += w.speed * pace * dt * 5.2;
       const len = this.len[w.link];
@@ -296,6 +309,34 @@ export class WalkSim {
   /** Position on the ground and heading (radians about +y, 0 = facing -z) of walker i. */
   pose(i: number, out: { x: number; y: number; z: number; heading: number }) {
     this.poseOf(this.walkers[i], out);
+  }
+
+  /**
+   * Shove over the nearest standing walker ahead of (x, z) facing (fx, fz), within `range` m and a
+   * loose cone (P6, non-lethal). Returns their ground position, or undefined if nobody's there.
+   */
+  knockNear(x: number, z: number, fx: number, fz: number, range: number): { x: number; y: number; z: number } | undefined {
+    const p = this.scratch;
+    let best = -1;
+    let bestD = range;
+    for (let i = 0; i < this.walkers.length; i++) {
+      const w = this.walkers[i];
+      if (w.down > 0) continue;
+      this.pose(i, p);
+      const dx = p.x - x,
+        dz = p.z - z;
+      const d = Math.hypot(dx, dz);
+      if (d > bestD || d < 0.1) continue;
+      if ((dx * fx + dz * fz) / d < 0.3) continue; // roughly in front
+      best = i;
+      bestD = d;
+    }
+    if (best < 0) return undefined;
+    this.walkers[best].down = 2.8 + this.rand();
+    this.walkers[best].flee = 0;
+    const out = { x: 0, y: 0, z: 0, heading: 0 };
+    this.pose(best, out);
+    return out;
   }
 
   private poseOf(w: Walker, out: { x: number; y: number; z: number; heading: number }) {
