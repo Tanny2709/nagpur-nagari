@@ -7,6 +7,7 @@
 // the body turns with the heading and its centre sits BODY_UP above the ground.
 
 import { useFrame, useThree } from "@react-three/fiber";
+import { wetGrip } from "../world/weather";
 import { BallCollider, CapsuleCollider, CuboidCollider, RigidBody, type RapierRigidBody, useRapier } from "@react-three/rapier";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Group, PerspectiveCamera, Quaternion, Vector3 } from "three";
@@ -56,6 +57,8 @@ const UP = new Vector3(0, 1, 0);
 export const playerPose = {
   x: 0,
   z: 0,
+  /** Facing (radians): 0 is +z (south), PI is north. */
+  heading: Math.PI,
   ready: false,
   anim: "locomotion" as AnimState,
   ik: [0, 0, 0],
@@ -147,6 +150,7 @@ export function LocalPlayer() {
     const move = readMove();
     playerPose.x = pos.x;
     playerPose.z = pos.z;
+    playerPose.heading = st.heading;
     playerPose.ready = true;
 
     if (teleportTo && !st.drive) {
@@ -239,7 +243,7 @@ export function LocalPlayer() {
     const touching = (dx: number, dz: number, extra: number) => !!down(pos.x + dx, pos.y, pos.z + dz, BODY_UP + GROUND_SNAP_M + extra, true);
     let jumped = false;
     const grounded =
-      state.clock.elapsedTime - st.lastJump > 0.3 &&
+      performance.now() / 1000 - st.lastJump > 0.3 &&
       (touching(0, 0, 0) || touching(0.25, 0, 0.06) || touching(-0.25, 0, 0.06) || touching(0, 0.25, 0.06) || touching(0, -0.25, 0.06));
 
     const d = st.drive;
@@ -268,7 +272,7 @@ export function LocalPlayer() {
       let vy = vel.y;
       if (move.jump && grounded) {
         vy = JUMP_SPEED;
-        st.lastJump = state.clock.elapsedTime;
+        st.lastJump = performance.now() / 1000;
         jumped = true;
       }
       // Walked into a wall: don't keep pushing at full speed.
@@ -280,6 +284,7 @@ export function LocalPlayer() {
       const actual = Math.hypot(vel.x, vel.z);
       if (Math.abs(d.dyn.speed) > actual + 2) d.dyn.speed = Math.sign(d.dyn.speed) * (actual + 2);
       const throttle = move.throttle > 0 ? move.throttle * d.engine.drive : move.throttle;
+      d.dyn.grip = wetGrip();
       d.dyn.step(dt, { throttle, steer: move.right });
       d.engine.update(dt, d.dyn.speed, throttle);
       st.heading -= d.dyn.yawRate * dt;

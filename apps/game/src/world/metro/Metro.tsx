@@ -11,6 +11,7 @@ import { useRapier } from "@react-three/rapier";
 import { useEffect, useMemo, useState } from "react";
 import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Fog, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { cityFile } from "../cityData";
 import { dayClock } from "../sky";
 import { COACH_GAP_M, COACH_M, COACHES, type MetroFile, Run, runningTracks, type Track, trainsOut } from "./track";
 
@@ -28,12 +29,8 @@ const CONCRETE_DARK = new Color("#8f8a80");
 const RAIL = new Color("#3b3733");
 const UP = new Vector3(0, 1, 0);
 
-/** Fetches /city/<area>/metro.json, or undefined for an area without one. */
-async function loadMetro(area: string): Promise<MetroFile | undefined> {
-  const res = await fetch(`/city/${area}/metro.json`);
-  if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) return undefined;
-  return res.json();
-}
+/** /city/<area>/metro.json, or undefined for an area without one. */
+const loadMetro = (area: string) => cityFile(area, "metro.json");
 
 /** Cross-section of a track's U-girder, (across, up) from the rail top's centre, as quads in order. */
 const GIRDER: [number, number][] = [

@@ -11,4 +11,9 @@ export const street: {
   blockers: number[];
   /** Where and when (performance.now() ms) the last horn within earshot sounded. */
   lastHonk?: { x: number; y: number; z: number; at: number };
-} = { blockers: [] };
+  /** How busy it is round the camera, for the ambient sound: the sum over vehicles (people) of
+   * 1 - distance / BUSY_M, for those within it. */
+  busy: { vehicles: number; people: number };
+} = { blockers: [], busy: { vehicles: 0, people: 0 } };
+
+export const BUSY_M = 70;

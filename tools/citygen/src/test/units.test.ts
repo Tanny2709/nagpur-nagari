@@ -236,3 +236,18 @@ describe("multipolygon outlines", () => {
     expect(stitch([[7, 8, 9, 7]])).toEqual([[7, 8, 9, 7]]);
   });
 });
+
+describe("map outlines", () => {
+  it("simplifies a closed ring to within the tolerance, keeping its corners", async () => {
+    const { simplifyRing, ringArea } = await import("../mapdata.ts");
+    // A 100 m square with extra points along its sides, a little off the line.
+    const ring: [number, number][] = [];
+    for (let i = 0; i < 10; i++) ring.push([i * 10, i % 2 ? 0.3 : 0]);
+    for (let i = 0; i < 10; i++) ring.push([100, i * 10]);
+    for (let i = 0; i < 10; i++) ring.push([100 - i * 10, 100]);
+    for (let i = 0; i < 10; i++) ring.push([0, 100 - i * 10]);
+    const s = simplifyRing(ring, 1);
+    expect(s.length).toBe(4);
+    expect(Math.abs(ringArea(s))).toBeCloseTo(10000, 0);
+  });
+});

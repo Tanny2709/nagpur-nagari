@@ -7,8 +7,8 @@ test("the city at Medium, with 100 vehicles, stays inside the Medium budgets", a
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
-  // At night: street-light pools and lit heads are extra draw calls.
-  await page.goto("/?debug&quality=medium&traffic=100&time=21");
+  // At night, in the rain: street-light pools, lit heads, rain and the minimap are all drawn.
+  await page.goto("/?debug&quality=medium&traffic=100&time=21&weather=rain");
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByTestId("debug-panel")).toBeVisible({ timeout: 30_000 });
 

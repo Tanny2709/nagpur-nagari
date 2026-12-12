@@ -161,7 +161,7 @@ export function World({ area }: { area: string }) {
     l.group.traverse((o) => (o as Mesh).isMesh && (o as Mesh).geometry.dispose()); // materials are shared
   }
 
-  useFrame(({ camera, scene, clock }) => {
+  useFrame(({ camera, scene }) => {
     const st = s.current;
     const m = st.manifest;
     if (!m) return;
@@ -170,7 +170,7 @@ export function World({ area }: { area: string }) {
     const at = playerPose.ready ? { x: playerPose.x, z: playerPose.z } : { x: spawn.x, z: spawn.z };
 
     // Lead the ring in the direction of travel, so tiles arrive before they're needed.
-    const now = clock.elapsedTime;
+    const now = performance.now() / 1000; // not the R3F clock: it restarts after the pause map
     const dt = now - st.last.t;
     if (dt > 0.2) {
       const k = Math.min(LEAD_S / dt, 1e3);

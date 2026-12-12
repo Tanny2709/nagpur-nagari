@@ -68,6 +68,9 @@ export function skyAt(hour: number, out?: Sky): Sky {
 /** The clock everything reads: hours, 0..24. */
 export const dayClock = { hour: START_HOUR };
 
+/** The sky's colour as drawn (weather included), for wet roads to reflect (materials.ts). */
+export const skyUniform = { value: new Color("#f2d3a2") };
+
 /** Shared by the facade shader (cityNight) and the street lights. */
 export const nightUniform = { value: skyAt(START_HOUR).night };
 

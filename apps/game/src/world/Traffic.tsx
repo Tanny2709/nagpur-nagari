@@ -7,10 +7,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Color, InstancedMesh, Object3D, Vector3 } from "three";
 import { mulberry32 } from "../game/math";
 import { playerPose } from "../player/LocalPlayer";
-import { KIND_ORDER, type Observer, type RoadGraph, TrafficSim, type VehicleKind } from "./trafficSim";
+import { cityFile } from "./cityData";
+import { KIND_ORDER, type Observer, TrafficSim, type VehicleKind } from "./trafficSim";
 import { HORN_RANGE_M, Horns } from "./horns";
 import { useGame } from "../store";
-import { street } from "./streetState";
+import { BUSY_M, street } from "./streetState";
 import { PAINTS, vehicleGeometry, vehicleMaterial } from "./vehicleModels";
 
 export function Traffic({ area, count }: { area: string; count: number }) {
@@ -24,9 +25,8 @@ export function Traffic({ area, count }: { area: string; count: number }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/city/${area}/roadgraph.json`)
-      .then((r) => r.json() as Promise<RoadGraph>)
-      .then((g) => !cancelled && setSim(new TrafficSim(g, count)))
+    cityFile(area, "roadgraph.json")
+      .then((g) => !cancelled && g && setSim(new TrafficSim(g, count)))
       .catch((e) => console.warn("traffic: no road graph", e));
     return () => {
       cancelled = true;
@@ -97,14 +97,17 @@ export function Traffic({ area, count }: { area: string; count: number }) {
       horns.play(h.kind, h.beeps, h.long, pose.x, pose.y, pose.z);
       street.lastHonk = { x: pose.x, y: pose.y + 1, z: pose.z, at: performance.now() };
     }
+    let busy = 0;
     for (let i = 0; i < sim.vehicles.length; i++) {
       sim.pose(i, pose);
+      busy += Math.max(0, 1 - Math.hypot(pose.x - camera.position.x, pose.z - camera.position.z) / BUSY_M);
       dummy.position.set(pose.x, pose.y, pose.z);
       dummy.rotation.set(0, pose.heading, 0);
       dummy.updateMatrix();
       const { mesh, index } = fleet.slot[i];
       fleet.meshes[mesh].setMatrixAt(index, dummy.matrix);
     }
+    street.busy.vehicles = busy;
     for (const m of fleet.meshes) m.instanceMatrix.needsUpdate = true;
   });
 

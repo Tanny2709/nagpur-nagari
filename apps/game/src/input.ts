@@ -2,10 +2,11 @@
 // loop reads every frame (no React re-renders).
 //
 // Keyboard: WASD or arrows, Shift to run, Space to jump, E to get on or off; drag to look,
-//   wheel to zoom.
+//   wheel to zoom. M for the map, P for the phone, R to change radio station, Esc to close.
 // Touch: the on-screen stick and buttons (ui/TouchControls.tsx); drag to look, pinch to zoom.
 // Gamepad (standard mapping): left stick moves, right stick looks, A jumps, B or L3 runs,
-//   Y gets on or off, RT and LT throttle and brake in a vehicle, LB and RB zoom.
+//   Y gets on or off, RT and LT throttle and brake in a vehicle, LB and RB zoom. Start opens
+//   the map, Back the phone, D-pad right changes radio station.
 
 export const input = {
   keys: new Set<string>(),
@@ -40,6 +41,16 @@ function zoomBy(factor: number) {
   input.zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, input.zoom * factor));
 }
 
+/** Menu actions, for the HUD: from keys and gamepad buttons alike. */
+export type UiAction = "map" | "phone" | "radio" | "close";
+const uiListeners = new Set<(a: UiAction) => void>();
+export function onUiAction(cb: (a: UiAction) => void) {
+  uiListeners.add(cb);
+  return () => void uiListeners.delete(cb);
+}
+const uiAction = (a: UiAction) => uiListeners.forEach((cb) => cb(a));
+const UI_KEYS: Record<string, UiAction> = { KeyM: "map", KeyP: "phone", KeyR: "radio", Escape: "close" };
+
 const typing = () => {
   const el = document.activeElement;
   return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
@@ -50,6 +61,7 @@ if (typeof window !== "undefined") {
     if (typing()) return;
     input.keys.add(e.code);
     if (e.code === "KeyE" && !e.repeat) input.interactQueued = true;
+    if (UI_KEYS[e.code] && !e.repeat) uiAction(UI_KEYS[e.code]);
     if (e.code === "Space") e.preventDefault();
   });
   window.addEventListener("keyup", (e) => input.keys.delete(e.code));
@@ -109,6 +121,9 @@ export function pollGamepad(dt: number) {
   pad.run = btn(1) || btn(10);
   pad.jump = btn(0);
   if (pressed(3)) input.interactQueued = true;
+  if (pressed(9)) uiAction("map");
+  if (pressed(8)) uiAction("phone");
+  if (pressed(15)) uiAction("radio");
   if (rx || ry) turnCamera(-rx * PAD_YAW_RATE * dt, ry * PAD_PITCH_RATE * dt);
   if (btn(4)) zoomBy(Math.exp(dt * 1.2));
   if (btn(5)) zoomBy(Math.exp(-dt * 1.2));

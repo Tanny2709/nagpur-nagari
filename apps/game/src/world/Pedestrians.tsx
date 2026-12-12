@@ -7,9 +7,9 @@ import { Color, InstancedBufferAttribute, InstancedMesh, Object3D, Vector3 } fro
 import { mulberry32 } from "../game/math";
 import { playerPose } from "../player/LocalPlayer";
 import { LOWERS, PEOPLE_MODELS, peopleMaterial, TOPS } from "./peopleModels";
-import { street } from "./streetState";
-import type { RoadGraph } from "./trafficSim";
-import { type WalkGraph, type WalkObserver, WalkSim, PEOPLE_DRAW_M, PEOPLE_FADE_M } from "./walkSim";
+import { BUSY_M, street } from "./streetState";
+import { cityFile } from "./cityData";
+import { type WalkObserver, WalkSim, PEOPLE_DRAW_M, PEOPLE_FADE_M } from "./walkSim";
 
 export function Pedestrians({ area, count }: { area: string; count: number }) {
   const [sim, setSim] = useState<WalkSim>();
@@ -21,13 +21,8 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      fetch(`/city/${area}/walkgraph.json`).then((r) => r.json() as Promise<WalkGraph>),
-      fetch(`/city/${area}/roadgraph.json`)
-        .then((r) => r.json() as Promise<RoadGraph>)
-        .catch(() => undefined),
-    ])
-      .then(([walk, road]) => !cancelled && setSim(new WalkSim(walk, road, count)))
+    Promise.all([cityFile(area, "walkgraph.json"), cityFile(area, "roadgraph.json").catch(() => undefined)])
+      .then(([walk, road]) => !cancelled && walk && setSim(new WalkSim(walk, road, count)))
       .catch((e) => console.warn("pedestrians: no walk graph", e));
     return () => {
       cancelled = true;
@@ -93,11 +88,13 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
     obs.player = playerPose.ready ? playerPose : undefined;
     sim.step(Math.min(dt, 0.1), obs, street.traffic);
     sim.crossingNow(street.blockers);
+    let busy = 0;
     for (let i = 0; i < sim.walkers.length; i++) {
       const w = sim.walkers[i];
       sim.pose(i, pose);
       // Fade out (shrink) towards the draw distance, so no one pops in or out.
       const d = Math.hypot(pose.x - camera.position.x, pose.z - camera.position.z);
+      busy += Math.max(0, 1 - d / BUSY_M);
       const s = crowd.scale[i] * Math.max(1e-4, Math.min(1, (PEOPLE_DRAW_M - d) / PEOPLE_FADE_M));
       dummy.position.set(pose.x, pose.y, pose.z);
       dummy.rotation.set(0, pose.heading, 0);
@@ -109,6 +106,7 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
       const walk = m.geometry.getAttribute("aWalk") as InstancedBufferAttribute;
       walk.setXY(index, w.phase, w.moving ? 1 : 0);
     }
+    street.busy.people = busy;
     for (const m of crowd.meshes) {
       m.instanceMatrix.needsUpdate = true;
       m.geometry.getAttribute("aWalk").needsUpdate = true;

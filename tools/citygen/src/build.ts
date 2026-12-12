@@ -15,6 +15,7 @@ import { placeProps, type Props } from "./props.ts";
 import { collectBuildings, emitBuildings, type Footprint } from "./buildings.ts";
 import { collectShops, SHOP_CATEGORIES } from "./shops.ts";
 import { emitLandcover, emitTerrain, parksAndWater } from "./landcover.ts";
+import { buildMapData } from "./mapdata.ts";
 import { TileSink, tileId } from "./mesh.ts";
 import { buildLaneGraph, type LaneGraph } from "./roads/lanegraph.ts";
 import { buildWalkGraph, type WalkGraph } from "./roads/walkgraph.ts";
@@ -55,6 +56,8 @@ export interface Manifest {
   /** Street lights and trees placed by rule (props.ts). */
   props?: { url: string; bytes: number; sha256: string };
   metro?: { url: string; bytes: number; sha256: string };
+  /** Water and park outlines for the in-game map (mapdata.ts). */
+  map?: { url: string; bytes: number; sha256: string };
   /** OSM's named neighbourhoods (place=suburb, neighbourhood, quarter, locality), for the HUD: game x, z. */
   places?: { name: string; x: number; z: number }[];
   source: { osmDate: string; osmTimestamp?: string; hashes: Record<string, string>; dem: string; demDatumM: number };
@@ -224,6 +227,8 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean; l
   const walkJson = JSON.stringify(walk);
   manifest.walkgraph = { url: "walkgraph.json", bytes: walkJson.length, sha256: sha(walkJson) };
   manifest.roadgraph = { url: "roadgraph.json", bytes: graphJson.length, sha256: sha(graphJson) };
+  const mapJson = JSON.stringify(buildMapData(cover, area.rect, raw.osm, net.osmPos, cover.ways));
+  manifest.map = { url: "map.json", bytes: mapJson.length, sha256: sha(mapJson) };
   const metroJson = JSON.stringify(metro);
   manifest.metro = { url: "metro.json", bytes: metroJson.length, sha256: sha(metroJson) };
   const propsJson = JSON.stringify(props);
@@ -235,6 +240,7 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean; l
     writeFileSync(join(outDir, "walkgraph.json"), walkJson);
     writeFileSync(join(outDir, "props.json"), propsJson);
     writeFileSync(join(outDir, "metro.json"), metroJson);
+    writeFileSync(join(outDir, "map.json"), mapJson);
     writeFileSync(join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2));
   }
   return { net, terrain, regions, graph, walk, sink, footprints, props, metro, manifest };

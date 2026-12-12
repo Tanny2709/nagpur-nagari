@@ -226,8 +226,12 @@ body,
   gap: 6px;
   flex-wrap: wrap;
 }
-.menu-btn {
+.topbar-buttons {
   margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+.menu-btn {
   font: inherit;
   border: 0;
   border-radius: 8px;
@@ -325,4 +329,281 @@ body,
 }
 .debug-panel tr.over {
   color: #ff6b5b;
+}
+
+/* ---------- minimap and GPS ---------- */
+.minimap {
+  position: absolute;
+  top: 44px;
+  right: 12px;
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+}
+.minimap canvas {
+  border-radius: 14px;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
+}
+.gps-line {
+  max-width: 220px;
+  background: rgb(0 0 0 / 0.6);
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  text-align: right;
+}
+@media (max-width: 600px), (max-height: 500px) {
+  .minimap canvas {
+    width: 120px !important;
+    height: 120px !important;
+  }
+}
+
+/* ---------- pause map ---------- */
+.pause-map {
+  position: fixed;
+  inset: 0;
+  background: #2a2c2f;
+  color: #fff;
+  z-index: 20;
+}
+.pause-map canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.pause-map-bar {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.6);
+}
+.pause-map-bar .hint {
+  opacity: 0.85;
+  font-size: 13px;
+}
+.pause-map-bar .spacer {
+  flex: 1;
+}
+.pause-map-bar button {
+  font: inherit;
+  font-weight: 700;
+  min-width: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.15);
+  color: #fff;
+  cursor: pointer;
+}
+.pause-map-bar button.primary {
+  background: var(--orange);
+  color: var(--ink);
+}
+.pause-map-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.55);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pause-map-legend .sw {
+  display: inline-block;
+  width: 14px;
+  height: 8px;
+  border-radius: 2px;
+  margin-left: 6px;
+}
+.sw.major { background: #e0b25a; }
+.sw.mid { background: #a2a6ab; }
+.sw.water { background: #2c5470; }
+.sw.park { background: #33492f; }
+.sw.metro { background: linear-gradient(90deg, #f07f1b 50%, #1fb3c4 50%); }
+
+.radio-toast {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgb(0 0 0 / 0.6);
+  padding: 6px 14px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+/* ---------- phone ---------- */
+.phone {
+  position: fixed;
+  right: 18px;
+  bottom: 70px;
+  width: 270px;
+  /* Below the minimap and the GPS line. */
+  height: min(460px, calc(100% - 340px));
+  min-height: 300px;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  border-radius: 28px;
+  border: 6px solid #15110e;
+  background: linear-gradient(160deg, #2b2320, #1b1410);
+  color: #fff;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.5);
+  z-index: 10;
+  overflow: hidden;
+}
+.phone-status {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 16px 4px;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.phone-screen {
+  overflow-y: auto;
+  padding: 8px 12px;
+}
+.phone-apps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px 8px;
+  padding-top: 10px;
+}
+.phone-app {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font: 600 12px system-ui, sans-serif;
+  color: #fff;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.phone-app .icon {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.12);
+}
+.phone-list {
+  display: grid;
+  gap: 6px;
+}
+.phone-list input {
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 0;
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+}
+.phone-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font: 13px system-ui, sans-serif;
+  color: #fff;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.07);
+  cursor: pointer;
+}
+.phone-row small {
+  display: block;
+  opacity: 0.7;
+  font-size: 11px;
+}
+.phone-row.on {
+  background: rgb(255 140 26 / 0.35);
+}
+.phone-row.clear {
+  background: rgb(224 64 251 / 0.3);
+}
+.phone-row .dist {
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+.phone .hint {
+  margin: 4px 2px;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.phone-weather .now {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 10px 0 14px;
+}
+.phone-weather .big {
+  font-size: 44px;
+}
+.phone-weather small {
+  display: block;
+  opacity: 0.75;
+}
+.phone-weather ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.phone-weather li {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.07);
+  font-size: 13px;
+}
+.phone-nav {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 12px 12px;
+}
+.phone-nav button {
+  font: 600 13px system-ui, sans-serif;
+  color: #fff;
+  background: rgb(255 255 255 / 0.12);
+  border: 0;
+  border-radius: 10px;
+  padding: 6px 12px;
+  margin-left: auto;
+  cursor: pointer;
+}
+.phone-nav button:first-child {
+  margin-left: 0;
+}
+@media (max-width: 600px) {
+  .phone {
+    right: 50%;
+    transform: translateX(50%);
+    bottom: 12px;
+  }
+}
+.pause-map-credit {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  font-size: 11px;
+  opacity: 0.85;
 }

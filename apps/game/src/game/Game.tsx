@@ -2,7 +2,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { Physics } from "@react-three/rapier";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Vector3 } from "three";
-import { listen, setSoundOn } from "../world/audio";
+import { listen, setAudioPaused, setSoundOn } from "../world/audio";
 import { bindCameraDrag } from "../input";
 import { CITY_AREAS } from "../config";
 import { AREA, PEOPLE_COUNT, TRAFFIC_COUNT } from "../debug";
@@ -11,6 +11,8 @@ import { useGame } from "../store";
 import { Pedestrians } from "../world/Pedestrians";
 import { Traffic } from "../world/Traffic";
 import { DayNight } from "../world/DayNight";
+import { WeatherView } from "../world/WeatherView";
+import { AmbienceView } from "../world/AmbienceView";
 import { OnGround } from "../world/ground";
 import { Props } from "../world/Props";
 import { setSurfaceDetail } from "../world/materials";
@@ -19,6 +21,9 @@ import { ChaiTapri, Deekshabhoomi, ZeroMile } from "./landmarks";
 import { LocalPlayer } from "../player/LocalPlayer";
 import { ParkedVehicles } from "../vehicles/ParkedVehicles";
 import { Metro } from "../world/metro/Metro";
+import { cameraDir } from "../map/draw";
+import { photoRequest } from "../ui/Phone";
+import { dayClock, formatClock } from "../world/sky";
 
 export function Game() {
   const quality = useGame((s) => s.settings.quality);
@@ -29,9 +34,15 @@ export function Game() {
   const sound = useGame((s) => s.settings.sound);
   useEffect(() => setSoundOn(sound), [sound]);
   const [area, setArea] = useState<string>();
+  const paused = useGame((s) => s.mapOpen);
+  useEffect(() => setAudioPaused(paused), [paused]);
   useEffect(() => {
     let cancelled = false;
-    pickArea(AREA ? [AREA] : CITY_AREAS).then((a) => !cancelled && setArea(a));
+    pickArea(AREA ? [AREA] : CITY_AREAS).then((a) => {
+      if (cancelled) return;
+      setArea(a);
+      useGame.setState({ area: a });
+    });
     return () => {
       cancelled = true;
     };
@@ -40,6 +51,7 @@ export function Game() {
   return (
     <div ref={wrap} className="game">
       <Canvas
+        frameloop={paused ? "never" : "always"}
         dpr={QUALITY[quality].dpr}
         gl={{
           antialias: QUALITY[quality].antialias,
@@ -48,6 +60,7 @@ export function Game() {
         camera={{ fov: 60, near: 0.1, far: 1500, position: [0, 6, 20] }}
       >
         <DayNight fogFar={QUALITY[quality].fogFar} />
+        <WeatherView quality={quality} />
         {area && (
           <Suspense fallback={null}>
             <Physics gravity={[0, -20, 0]} paused={!cityReady}>
@@ -72,11 +85,32 @@ export function Game() {
             {cityReady && (PEOPLE_COUNT ?? QUALITY[quality].people) > 0 && <Pedestrians area={area} count={PEOPLE_COUNT ?? QUALITY[quality].people} />}
           </Suspense>
         )}
+        {area && cityReady && <AmbienceView area={area} />}
         <FpsMeter />
+        <PhotoTaker />
         <Listener />
       </Canvas>
     </div>
   );
+}
+
+/** The phone's camera: renders the view once more and saves it as a PNG. */
+function PhotoTaker() {
+  useFrame(({ gl, scene, camera }) => {
+    if (!photoRequest.pending) return;
+    photoRequest.pending = false;
+    gl.render(scene, camera);
+    // toBlob takes its snapshot now, while the frame just drawn is still in the buffer.
+    gl.domElement.toBlob((blob) => {
+      if (!blob) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `nagpur-nagari-${formatClock(dayClock.hour).replace(":", "")}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }, "image/png");
+  });
+  return null;
 }
 
 /** Keeps the sound listener at the camera. */
@@ -84,6 +118,8 @@ function Listener() {
   const forward = useMemo(() => new Vector3(), []);
   useFrame(({ camera }) => {
     camera.getWorldDirection(forward);
+    const flat = Math.hypot(forward.x, forward.z);
+    if (flat > 1e-3) [cameraDir.x, cameraDir.z] = [forward.x / flat, forward.z / flat];
     listen(camera.position.x, camera.position.y, camera.position.z, forward.x, forward.y, forward.z);
   });
   return null;

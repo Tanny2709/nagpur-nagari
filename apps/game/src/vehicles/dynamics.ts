@@ -43,11 +43,14 @@ export class Dynamics {
   accel = 0;
   lateral = 0;
 
+  /** Share of dry grip the tyres have (wet roads: weather.ts). */
+  grip = 1;
+
   constructor(readonly spec: DriveSpec) {}
 
-  /** Largest lean the rider will take at speed v (rad). */
+  /** Largest lean the rider will take at speed v (rad): less when the road is slippery. */
   maxLean(v: number) {
-    return Math.min(0.55, 0.08 + 0.045 * v);
+    return Math.atan(this.grip * Math.tan(Math.min(0.55, 0.08 + 0.045 * v)));
   }
 
   /** Steering lock at speed v: less at speed, as a real rider or driver would. */
@@ -122,7 +125,8 @@ export class Dynamics {
     let yaw = (this.speed * Math.tan(this.steerAngle)) / s.wheelbase;
     // Past the tyres' grip the front washes wide: the turn tightens no further.
     const lat = Math.abs(this.speed * yaw);
-    if (lat > s.grip) yaw *= s.grip / lat;
+    const grip = s.grip * this.grip;
+    if (lat > grip) yaw *= grip / lat;
     this.yawRate = yaw;
     // The body rolls away from the turn on its springs.
     [this.roll, this.rollRate] = this.spring(this.roll, this.rollRate, ((-this.speed * yaw) / G) * s.roll, dt);

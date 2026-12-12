@@ -542,6 +542,11 @@
     "Land cover: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0)",
     "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved"
   ],
+  "map": {
+    "url": "map.json",
+    "bytes": 497,
+    "sha256": "8b11f3f0509e99509e8d7c79e09aab40cfe745a132e68b8d8dfe51f487981af9"
+  },
   "metro": {
     "url": "metro.json",
     "bytes": 9365,

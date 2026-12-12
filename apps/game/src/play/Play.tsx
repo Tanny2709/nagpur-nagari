@@ -2,6 +2,8 @@ import { Game } from "../game/Game";
 import { DebugPanel } from "../ui/DebugPanel";
 import { Hud } from "../ui/Hud";
 import { TouchControls } from "../ui/TouchControls";
+import { PauseMap } from "../ui/PauseMap";
+import { Phone } from "../ui/Phone";
 
 export default function Play() {
   return (
@@ -10,6 +12,8 @@ export default function Play() {
       <Hud />
       <DebugPanel />
       <TouchControls />
+      <PauseMap />
+      <Phone />
     </>
   );
 }

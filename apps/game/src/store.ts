@@ -21,6 +21,12 @@ interface GameStore {
   /** Performance panel (F3 or ?debug). */
   debug: boolean;
   stats?: RenderStats;
+  /** The citygen area being played (Game.tsx picks it). */
+  area?: string;
+  /** The pause map is open: the world stops (no frames rendered, sound suspended). */
+  mapOpen: boolean;
+  /** The phone is up (the world carries on). */
+  phoneOpen: boolean;
   /** Loading state of the city tiles (citygen output). */
   city?: { status: "loading" | "ready" | "error"; loaded: number; total: number; error?: string };
 }
@@ -32,6 +38,8 @@ export const useGame = create<GameStore>(() => ({
   mode: "walk",
   fps: 0,
   debug: DEBUG_AT_START,
+  mapOpen: false,
+  phoneOpen: false,
 }));
 
 export async function startGame(fresh: boolean) {
@@ -42,13 +50,13 @@ export async function startGame(fresh: boolean) {
     await saves?.deleteGame();
   }
   await saves?.saveGame(next);
-  useGame.setState({ game: next, phase: "playing", panel: "none", mode: "walk", near: undefined, vehicle: undefined, city: undefined });
+  useGame.setState({ game: next, phase: "playing", panel: "none", mode: "walk", near: undefined, vehicle: undefined, city: undefined, mapOpen: false, phoneOpen: false });
 }
 
 export async function quitToTitle() {
   const { saves, game } = useGame.getState();
   if (game) await saves?.saveGame(game);
-  useGame.setState({ phase: "title", panel: "none" });
+  useGame.setState({ phase: "title", panel: "none", mapOpen: false, phoneOpen: false });
 }
 
 export async function updateSettings(patch: Partial<Settings>) {

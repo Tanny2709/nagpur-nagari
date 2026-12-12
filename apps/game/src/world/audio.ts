@@ -5,10 +5,11 @@
 let ctx: AudioContext | undefined;
 let master: GainNode | undefined;
 let on = true;
+let paused = false;
 
 /** The context and master bus, running; undefined with no Web Audio, before a click, or muted. */
 export function audio(): { ctx: AudioContext; master: GainNode } | undefined {
-  if (!on) return undefined;
+  if (!on || paused) return undefined;
   if (!ctx) {
     const Ctx = globalThis.AudioContext;
     if (!Ctx) return undefined;
@@ -19,6 +20,14 @@ export function audio(): { ctx: AudioContext; master: GainNode } | undefined {
   }
   if (ctx.state === "suspended") void ctx.resume();
   return ctx.state === "running" ? { ctx, master: master! } : undefined;
+}
+
+/** The pause map is open: everything goes quiet until it closes. */
+export function setAudioPaused(value: boolean) {
+  paused = value;
+  if (!ctx) return;
+  if (value) void ctx.suspend();
+  else void ctx.resume();
 }
 
 /** Settings: Sound. */

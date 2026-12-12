@@ -14,7 +14,7 @@ test("title screen → Start → ride the scooter for 30 s → Continue", async 
   await page.getByRole("button", { name: "Start" }).click();
 
   // In game: canvas renders and the frame counter starts reporting.
-  await expect(page.locator("canvas")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".game canvas")).toBeVisible({ timeout: 30_000 });
   // Software rendering (SwiftShader) compiles shaders and builds colliders slowly: allow a minute.
   await expect.poll(async () => Number(await page.getByTestId("fps").textContent()), { timeout: 60_000 }).toBeGreaterThan(0);
 

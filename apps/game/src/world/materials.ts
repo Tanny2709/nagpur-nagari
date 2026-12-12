@@ -7,7 +7,7 @@
 import { DoubleSide, type Material, MeshStandardMaterial } from "three";
 import { QUALITY } from "../quality";
 import type { Quality } from "../save";
-import { nightUniform } from "./sky";
+import { nightUniform, skyUniform } from "./sky";
 import { signAtlas } from "./signs";
 import { FACADE_FRAGMENT, FACADE_FRAGMENT_DECL, FACADE_VERTEX, FACADE_VERTEX_DECL } from "./facade";
 
@@ -66,6 +66,20 @@ const DETAIL: Record<Surface, string> = {
 
 const detailed: MeshStandardMaterial[] = [];
 
+/** How much each surface darkens (soak) and shines (gloss) when wet (weather.ts). */
+const WET: Record<Surface, { soak: number; gloss: number; puddles: boolean }> = {
+  asphalt: { soak: 1, gloss: 1, puddles: true },
+  footpath: { soak: 0.8, gloss: 0.6, puddles: true },
+  concrete: { soak: 0.6, gloss: 0.5, puddles: false },
+  ground: { soak: 0.6, gloss: 0.15, puddles: true },
+  grass: { soak: 0.3, gloss: 0.05, puddles: false },
+};
+
+/** Road wetness, 0..1, set each frame from weather.wet (WeatherView.tsx). */
+export const wetUniform = { value: 0 };
+
+const f = (v: number) => v.toFixed(2);
+
 // three.js reads material.defines at compile time for every material; its typings only declare
 // it on ShaderMaterial.
 type WithDefines = { defines?: Record<string, string> };
@@ -77,12 +91,15 @@ const setDefines = (m: MeshStandardMaterial, d: Record<string, string>) => {
 function withDetail(m: MeshStandardMaterial, surface: Surface): MeshStandardMaterial {
   setDefines(m, { ...definesOf(m), CITY_DETAIL: "" });
   m.customProgramCacheKey = () => `city-${surface}-${"CITY_DETAIL" in definesOf(m) ? 1 : 0}`;
+  const wet = WET[surface];
   m.onBeforeCompile = (shader) => {
+    shader.uniforms.cityWet = wetUniform;
+    shader.uniforms.citySky = skyUniform;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vCityPos;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvCityPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${NOISE}`)
+      .replace("#include <common>", `#include <common>\n${NOISE}\nuniform float cityWet;\nuniform vec3 citySky;`)
       .replace(
         "#include <color_fragment>",
         /* glsl */ `#include <color_fragment>
@@ -98,9 +115,21 @@ function withDetail(m: MeshStandardMaterial, surface: Surface): MeshStandardMate
           diffuseColor.rgb *= tint;
           cityRough = rough;
         }
-        #endif`,
+        #endif
+        // Wet: darker, glossier, and (with detail on) standing water in the dips.
+        float cityWetness = cityWet;
+        #ifdef CITY_DETAIL
+        ${wet.puddles ? "cityWetness *= mix(0.75, 1.6, smoothstep(0.55, 0.7, cityFbm(vCityPos.xz / 6.0 + 9.0)));" : ""}
+        #endif
+        cityWetness = clamp(cityWetness, 0.0, 1.0);
+        diffuseColor.rgb *= 1.0 - 0.45 * ${f(wet.soak)} * cityWetness;`,
       )
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= cityRough;");
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor * cityRough, 0.08, ${f(wet.gloss)} * cityWetness);`)
+      // The sky in wet ground, strongest looking along it (Fresnel): no reflection maps needed.
+      .replace(
+        "#include <opaque_fragment>",
+        `outgoingLight += citySky * ${f(wet.gloss * 0.45)} * cityWetness * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);\n#include <opaque_fragment>`,
+      );
   };
   detailed.push(m);
   return m;

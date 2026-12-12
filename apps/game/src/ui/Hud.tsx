@@ -1,6 +1,8 @@
 import { GAME_NAME, OSM_CREDIT } from "../config";
 import { useEffect, useState } from "react";
-import { input } from "../input";
+import { input, onUiAction } from "../input";
+import { Minimap } from "./Minimap";
+import { RadioControl } from "./RadioControl";
 import { playerPose } from "../player/LocalPlayer";
 import { quitToTitle, useGame } from "../store";
 import { dayClock, formatClock } from "../world/sky";
@@ -15,7 +17,24 @@ function Place() {
   return <span data-testid="place">{name}</span>;
 }
 
+const toggle = (k: "mapOpen" | "phoneOpen") => useGame.setState((s) => ({ [k]: !s[k] }));
+
+/** M / P / Esc (and Start / Back on a gamepad) open and close the map and the phone. */
+function useUiKeys() {
+  useEffect(
+    () =>
+      onUiAction((a) => {
+        const s = useGame.getState();
+        if (a === "map") useGame.setState({ mapOpen: !s.mapOpen, phoneOpen: false });
+        else if (a === "phone" && !s.mapOpen) toggle("phoneOpen");
+        else if (a === "close") useGame.setState({ mapOpen: false, phoneOpen: false });
+      }),
+    [],
+  );
+}
+
 export function Hud() {
+  useUiKeys();
   const fps = useGame((s) => s.fps);
   const mode = useGame((s) => s.mode);
   const near = useGame((s) => s.near);
@@ -26,10 +45,20 @@ export function Hud() {
     <div className="hud">
       <div className="topbar">
         <strong>{GAME_NAME}</strong> · <Place /> · <Clock /> · <span data-testid="fps">{fps}</span> fps
-        <button className="menu-btn" onClick={() => void quitToTitle()}>
-          Menu
-        </button>
+        <span className="topbar-buttons">
+          <button className="menu-btn" onClick={() => toggle("mapOpen")} data-testid="map-btn">
+            Map
+          </button>
+          <button className="menu-btn" onClick={() => toggle("phoneOpen")} data-testid="phone-btn">
+            Phone
+          </button>
+          <button className="menu-btn" onClick={() => void quitToTitle()}>
+            Menu
+          </button>
+        </span>
       </div>
+      <Minimap />
+      <RadioControl />
 
       {(near || (mode === "drive" && vehicle)) && (
         <div className="prompt" data-testid="ride-prompt">
