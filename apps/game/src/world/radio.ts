@@ -171,7 +171,7 @@ export class Radio {
     const hp = new BiquadFilterNode(a.ctx, { type: "highpass", frequency: 90 });
     const lp = new BiquadFilterNode(a.ctx, { type: "lowpass", frequency: 7500 });
     this.bus.connect(hp).connect(lp).connect(a.master);
-    this.bus.gain.setTargetAtTime(0.55, a.ctx.currentTime, 0.3);
+    this.bus.gain.setTargetAtTime(0.3, a.ctx.currentTime, 0.3); // music kept quiet under the voices (P5b mix)
     this.noise ??= whiteNoise(a.ctx);
     this.station = station;
     this.newSong(a.ctx.currentTime + 0.1);

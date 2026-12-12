@@ -5,18 +5,25 @@
 import { create } from "zustand";
 import { cityFile } from "../world/cityData";
 import { input } from "../input";
-import { teleportPlayer } from "../player/LocalPlayer";
+import { playerPose, teleportPlayer } from "../player/LocalPlayer";
 import { spend, toast } from "./progress";
-import { fareFor, pathLength, ridePath, type Station, stationsOf } from "./metroTransport";
-import { LINE_SPEED } from "../world/metro/track";
+import { fareFor, pathCum, ridePath, rideStops, type Station, stationsOf } from "./metroTransport";
 
 export interface Ride {
   from: Station;
   to: Station;
   path: [number, number, number][];
-  /** Seconds the glide takes (capped) and how far along it is. */
-  duration: number;
-  t: number;
+  cum: number[];
+  total: number;
+  /** Station stops along the path (along-distance, name), in order, ending at the destination. */
+  stops: { along: number; name: string }[];
+  /** How far along the path the train is (m), and the next stop not yet reached. */
+  along: number;
+  nextStop: number;
+  /** While > now (s), the train is dwelling at a station. */
+  dwellUntil: number;
+  /** The station currently at (for the overlay), updated as it dwells. */
+  atStation?: string;
 }
 
 export const useMetro = create<{
@@ -28,14 +35,25 @@ export const useMetro = create<{
 }>(() => ({}));
 
 let stationsByArea = new Map<string, Promise<Station[]>>();
+/** The stations and the raw metro file, kept so a ride can work out its stops. */
+const metroByArea = new Map<string, Promise<{ stations: Station[]; file: Parameters<typeof ridePath>[0] }>>();
 
 export function loadStations(area: string): Promise<Station[]> {
   let p = stationsByArea.get(area);
   if (!p) {
-    p = cityFile(area, "metro.json")
-      .then((m) => stationsOf(m))
-      .catch(() => []);
+    p = loadMetro(area).then((m) => m.stations);
     stationsByArea.set(area, p);
+  }
+  return p;
+}
+
+function loadMetro(area: string) {
+  let p = metroByArea.get(area);
+  if (!p) {
+    p = cityFile(area, "metro.json")
+      .then((m) => ({ stations: stationsOf(m), file: m }))
+      .catch(() => ({ stations: [] as Station[], file: undefined }));
+    metroByArea.set(area, p);
   }
   return p;
 }
@@ -43,12 +61,13 @@ export function loadStations(area: string): Promise<Station[]> {
 export const openMetro = (station: Station) => useMetro.setState({ menuAt: station, near: undefined });
 export const closeMetro = () => useMetro.setState({ menuAt: undefined });
 
-/** The fastest the ride glide runs through, so a long trip doesn't take minutes. */
-const MAX_RIDE_S = 16;
-const MIN_RIDE_S = 4;
+/** How fast the train runs between stops (m/s): quick, but slow enough to watch the city go by. */
+export const RIDE_SPEED = 34;
+/** Seconds the train dwells at each station it stops at. */
+export const DWELL_S = 1.6;
 
-/** Buy a ticket from `from` to `to` and travel. mode "fast" teleports; "ride" glides the camera. */
-export function travel(area: string, metroFile: Parameters<typeof ridePath>[0], from: Station, to: Station, mode: "ride" | "fast") {
+/** Buy a ticket from `from` to `to` and travel. mode "fast" teleports; "ride" runs the train. */
+export function travel(area: string, from: Station, to: Station, mode: "ride" | "fast") {
   if (from.name === to.name) return;
   const fare = fareFor(from, to);
   if (!spend(fare)) {
@@ -60,16 +79,19 @@ export function travel(area: string, metroFile: Parameters<typeof ridePath>[0], 
     arrive(to, fare);
     return;
   }
-  const path = ridePath(metroFile, from, to);
-  const realLen = pathLength(path);
-  const duration = Math.max(MIN_RIDE_S, Math.min(MAX_RIDE_S, realLen / LINE_SPEED));
-  input.frozen = true;
-  useMetro.setState({ ride: { from, to, path, duration, t: 0 } });
+  void loadMetro(area).then(({ stations, file }) => {
+    const path = ridePath(file, from, to);
+    const cum = pathCum(path);
+    const stops = rideStops(stations, from, to, path);
+    input.frozen = true;
+    useMetro.setState({ ride: { from, to, path, cum, total: cum[cum.length - 1], stops, along: 0, nextStop: 0, dwellUntil: 0 } });
+  });
 }
 
-/** End a ride (finished or skipped): drop the player at the destination and refund nothing. */
+/** End a ride (finished or skipped): drop the player at the destination. */
 export function arrive(to: Station, fare?: number) {
   input.frozen = false;
+  playerPose.externalCamera = false;
   useMetro.setState({ ride: undefined, menuAt: undefined });
   teleportPlayer(to.x, to.z);
   toast(`Arrived at ${to.name}${fare ? ` (ticket ${fare} coins)` : ""}`);

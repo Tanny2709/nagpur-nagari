@@ -15,7 +15,6 @@ import { foodStalls, MENUS, makeSpots, type Spot, startActivity, useActivity } f
 import { loadShops, nearestShop, type ShopIndex } from "./shopsData";
 import { loadStations, openMetro } from "./metroTrip";
 import type { Station } from "./metroTransport";
-import { makeBubbleSprite, setBubbleText } from "../world/chatter";
 import { speak } from "../world/voices";
 import { callKeyForShop, callKeyForStall, vendorCall } from "./vendorLines";
 import { GullyCricket } from "./GullyCricket";
@@ -106,14 +105,11 @@ export function ActivitiesView({ area }: { area: string }) {
   const signs = useMemo(() => Array.from({ length: MAX_SIGNS }, () => sign()), []);
   const heights = useMemo(() => new Map<string, number>(), []);
   const checked = useMemo(() => new Map<string, boolean>(), []);
-  // The vendor/shopkeeper call-out bubble (P5b).
-  const calloutSprite = useMemo(() => makeBubbleSprite(), []);
-  const callout = useRef<{ id?: string; until: number }>({ until: 0 });
+  // The vendor/shopkeeper keeps calling you over (P5b): voice only, repeated while you're near.
+  const callout = useRef<{ id?: string; nextAt: number }>({ nextAt: 0 });
   const ctx = useRapier();
 
   useFrame((_, dt) => {
-    // The vendor call-out bubble fades after a few seconds.
-    if (calloutSprite.visible && performance.now() / 1000 > callout.current.until) calloutSprite.visible = false;
     // Signs over the nearest spots.
     const { x, z } = playerPose;
     const near = spots
@@ -170,17 +166,21 @@ export function ActivitiesView({ area }: { area: string }) {
       const d = Math.hypot(s.x - x, s.z - z);
       if (d < STATION_REACH_M && (!found || d < found.d)) found = { id: `metro:${s.name}`, label: `enter ${s.name} Metro (buy a ticket)`, start: () => openMetro(s), d };
     }
-    // A vendor/shopkeeper calls you over (P5b): a Vidarbha-Marathi line and a voice, once per approach.
-    if (found?.vendor && found.id !== callout.current.id) {
-      callout.current.id = found.id;
-      const line = vendorCall(found.vendor.key);
-      const y = groundAt(ctx, found.vendor.x, found.vendor.z) ?? playerPose.y;
-      setBubbleText(calloutSprite, line.text);
-      calloutSprite.position.set(found.vendor.x, y + 2.7, found.vendor.z);
-      calloutSprite.visible = true;
-      callout.current.until = performance.now() / 1000 + 3.5;
-      speak(found.vendor.x, y + 1.7, found.vendor.z, Math.random() < 0.5 ? "man" : "woman", 3 + Math.floor(Math.random() * 2));
-    } else if (!found?.vendor) {
+    // A vendor/shopkeeper keeps calling you over (P5b): a Vidarbha-Marathi line, voiced, repeated
+    // every few seconds while you're near — a fresh line when you reach a new stall.
+    const nowS = performance.now() / 1000;
+    if (found?.vendor) {
+      if (found.id !== callout.current.id) {
+        callout.current.id = found.id;
+        callout.current.nextAt = nowS; // call out at once at a new stall
+      }
+      if (nowS >= callout.current.nextAt) {
+        callout.current.nextAt = nowS + 3 + Math.random() * 1.5;
+        const line = vendorCall(found.vendor.key);
+        const y = groundAt(ctx, found.vendor.x, found.vendor.z) ?? playerPose.y;
+        speak(found.vendor.x, y + 1.7, found.vendor.z, Math.random() < 0.4 ? "woman" : "man", 3 + Math.floor(Math.random() * 3), line.text.length / 40);
+      }
+    } else {
       callout.current.id = undefined;
     }
     if (found?.id !== st.near?.id) useActivity.setState({ near: found && { id: found.id, label: found.label, start: found.start } });
@@ -191,7 +191,6 @@ export function ActivitiesView({ area }: { area: string }) {
       {signs.map((s, i) => (
         <primitive key={i} object={s} />
       ))}
-      <primitive object={calloutSprite} />
       {running?.kind === "cricket" && <GullyCricket spot={running.spot} />}
       {running?.kind === "kite" && <KiteFlying spot={running.spot} />}
     </>

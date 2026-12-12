@@ -6,8 +6,6 @@ import { useGame } from "../store";
 import { onUiAction } from "../input";
 import { arrive, closeMetro, loadStations, travel, useMetro } from "../game/metroTrip";
 import { dist2d, fareFor, type Station } from "../game/metroTransport";
-import { cityFile } from "../world/cityData";
-import type { MetroFile } from "../world/metro/track";
 import { formatDistance } from "../map/gps";
 
 export function MetroView() {
@@ -16,13 +14,11 @@ export function MetroView() {
   const area = useGame((s) => s.area);
   const coins = useGame((s) => s.game?.coins ?? 0);
   const [stations, setStations] = useState<Station[]>([]);
-  const [metroFile, setMetroFile] = useState<MetroFile>();
   const [picked, setPicked] = useState<Station>();
 
   useEffect(() => {
     if (!area) return;
     void loadStations(area).then(setStations);
-    void cityFile(area, "metro.json").then((m) => m && setMetroFile(m));
   }, [area]);
   useEffect(() => {
     if (!menuAt) setPicked(undefined);
@@ -43,8 +39,9 @@ export function MetroView() {
         <div className="metro-ride-bar">
           <strong>Metro</strong> · {ride.from.name} → {ride.to.name}
           <div className="metro-progress">
-            <span style={{ width: `${Math.round((ride.t / ride.duration) * 100)}%` }} />
+            <span style={{ width: `${Math.round((ride.along / Math.max(1, ride.total)) * 100)}%` }} />
           </div>
+          {ride.atStation && performance.now() / 1000 < ride.dwellUntil && <span className="metro-stop" data-testid="metro-stop">● {ride.atStation}</span>}
           <button onClick={() => arrive(ride.to)} data-testid="metro-skip">
             Skip ›
           </button>
@@ -86,10 +83,10 @@ export function MetroView() {
             {formatDistance(dist2d(menuAt, picked))} · ticket 🪙 {fareFor(menuAt, picked)}
           </p>
           <div className="metro-actions">
-            <button disabled={coins < fareFor(menuAt, picked)} onClick={() => area && travel(area, metroFile, menuAt, picked, "ride")} data-testid="metro-ride-btn">
+            <button disabled={coins < fareFor(menuAt, picked)} onClick={() => area && travel(area, menuAt, picked, "ride")} data-testid="metro-ride-btn">
               Ride the train
             </button>
-            <button disabled={coins < fareFor(menuAt, picked)} onClick={() => area && travel(area, metroFile, menuAt, picked, "fast")} data-testid="metro-fast-btn">
+            <button disabled={coins < fareFor(menuAt, picked)} onClick={() => area && travel(area, menuAt, picked, "fast")} data-testid="metro-fast-btn">
               Fast-travel
             </button>
           </div>

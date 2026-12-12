@@ -124,7 +124,7 @@ describe("street heat (P6)", () => {
 });
 
 import { callKeyForShop, callKeyForStall, vendorCall } from "./vendorLines";
-import { VENDOR_CALLS } from "../world/chatter";
+import { VENDOR_CALLS } from "./vendorLines";
 
 describe("vendor call-outs (P5b)", () => {
   it("maps stalls and shops to the right Vidarbha-Marathi patter", () => {

@@ -22,7 +22,7 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
   const obs = useMemo<WalkObserver>(() => ({ x: 0, z: 0, fx: 0, fz: -1 }), []);
   const forward = useMemo(() => new Vector3(), []);
   // Street chatter (P5): a few speech bubbles that hop between nearby people.
-  const bubbles = useMemo(() => new Bubbles(4), []);
+  const bubbles = useMemo(() => new Bubbles(), []);
   const bubblePose = useMemo(() => ({ x: 0, y: 0, z: 0, heading: 0 }), []);
   const chatterable = useMemo<number[]>(() => [], []);
   useEffect(() => () => bubbles.dispose(), [bubbles]);

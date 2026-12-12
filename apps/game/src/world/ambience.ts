@@ -124,7 +124,7 @@ export class AmbienceSound {
 
   private build(ctx: Ctx, master: GainNode) {
     this.ctx = ctx;
-    this.bus = new GainNode(ctx, { gain: 1 });
+    this.bus = new GainNode(ctx, { gain: 0.7 }); // ambience under the voices (P5b mix)
     this.bus.connect(master);
     const white = noiseBuffer(ctx, "white");
     const brown = noiseBuffer(ctx, "brown");

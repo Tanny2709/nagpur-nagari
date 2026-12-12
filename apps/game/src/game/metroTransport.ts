@@ -94,3 +94,49 @@ export function pathLength(path: [number, number, number][]): number {
   for (let i = 1; i < path.length; i++) L += Math.hypot(path[i][0] - path[i - 1][0], path[i][2] - path[i - 1][2]);
   return L;
 }
+
+/** Cumulative along-distance at each path point. */
+export function pathCum(path: [number, number, number][]): number[] {
+  const cum = [0];
+  for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][2] - path[i - 1][2]));
+  return cum;
+}
+
+/** The point on a path at along-distance s (x, y, z). */
+export function pointAt(path: [number, number, number][], cum: number[], s: number): [number, number, number] {
+  if (s <= 0) return path[0];
+  if (s >= cum[cum.length - 1]) return path[path.length - 1];
+  let i = 1;
+  while (i < cum.length - 1 && cum[i] < s) i++;
+  const seg = cum[i] - cum[i - 1] || 1;
+  const u = (s - cum[i - 1]) / seg;
+  return [path[i - 1][0] + (path[i][0] - path[i - 1][0]) * u, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * u, path[i - 1][2] + (path[i][2] - path[i - 1][2]) * u];
+}
+
+/**
+ * The stations the ride passes through, as along-distances on the path (so the train can stop at
+ * each). Every station on the shared line whose nearest point on the path is well inside it, in
+ * order, plus the destination at the end.
+ */
+export function rideStops(all: Station[], a: Station, b: Station, path: [number, number, number][]): { along: number; name: string }[] {
+  const cum = pathCum(path);
+  const total = cum[cum.length - 1];
+  const line = sharedLine(a, b);
+  const out: { along: number; name: string }[] = [];
+  if (line) {
+    for (const s of all) {
+      if (s.name === a.name || s.name === b.name || !s.lines.includes(line)) continue;
+      // Nearest along-distance of this station to the path.
+      let best = Infinity, bestS = 0;
+      for (let i = 0; i < path.length; i++) {
+        const d = (path[i][0] - s.x) ** 2 + (path[i][2] - s.z) ** 2;
+        if (d < best) [best, bestS] = [d, cum[i]];
+      }
+      // Only if it's genuinely on the way (near the track and not at the very ends).
+      if (Math.sqrt(best) < 40 && bestS > total * 0.04 && bestS < total * 0.96) out.push({ along: bestS, name: s.name });
+    }
+    out.sort((p, q) => p.along - q.along);
+  }
+  out.push({ along: total, name: b.name });
+  return out;
+}

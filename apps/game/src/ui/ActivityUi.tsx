@@ -1,7 +1,7 @@
 // The HUD for things to do: messages ("+20 coins"), a food stall's menu, and a minigame's score
 // and controls.
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ateListeners, endActivity, energy, FOODS, MENUS, useActivity } from "../game/activities";
 import { shopMenu } from "../game/shopsData";
 import { ITEMS } from "../game/shop";
@@ -10,6 +10,7 @@ import { bump, equip, has, spend, stat, toast, unlock, useToasts } from "../game
 import { parked } from "../vehicles/parked";
 import { onUiAction } from "../input";
 import { stars, useHeat } from "../game/streetActions";
+import { useSmartCaption } from "../game/smartNpc";
 import { useGame } from "../store";
 
 export function Toasts() {
@@ -44,6 +45,23 @@ export function Wanted() {
       {"★".repeat(n)}
       {"☆".repeat(3 - n)}
     </span>
+  );
+}
+
+/** The smart storyteller's lines (Phase 2): a subtitle at the bottom, not a box over his head. */
+export function SmartCaption() {
+  const { name, text, until } = useSmartCaption();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 300);
+    return () => clearInterval(id);
+  }, []);
+  if (!text || performance.now() / 1000 > until) return null;
+  return (
+    <div className="smart-caption" data-testid="smart-caption">
+      <span className="who">{name}</span>
+      {text}
+    </div>
   );
 }
 

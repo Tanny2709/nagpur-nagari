@@ -25,9 +25,9 @@ export function speak(x: number, y: number, z: number, voice: Voice = "man", syl
   if (!a) return;
   const { ctx, master } = a;
   const base = voice === "woman" ? 200 : 125;
-  const pan = new PannerNode(ctx, { panningModel: "equalpower", distanceModel: "inverse", refDistance: 5, rolloffFactor: 1.6, maxDistance: 40, positionX: x, positionY: y, positionZ: z });
+  const pan = new PannerNode(ctx, { panningModel: "equalpower", distanceModel: "inverse", refDistance: 8, rolloffFactor: 1.3, maxDistance: 60, positionX: x, positionY: y, positionZ: z });
   const out = ctx.createGain();
-  out.gain.value = 0.5;
+  out.gain.value = 1.35; // voices sit above the music and ambience
   out.connect(pan);
   pan.connect(master);
 

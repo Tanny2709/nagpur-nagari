@@ -1,50 +1,57 @@
-// Flies the camera along the Metro track during a ride (Phase 2 P3). Lives in the Canvas. When the
-// ride ends it drops the player at the destination (metroTrip.arrive).
+// Runs the Metro train during a ride (Phase 2): the train moves along the track, stopping at every
+// station in between, and we move the PLAYER along under it too so the city streams in around you
+// (otherwise the camera would fly over ungenerated, grey tiles). The camera rides up on the deck
+// so you see Nagpur go by. Esc or Skip ends it (metroView), dropping you at the destination.
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo } from "react";
 import { Vector3 } from "three";
-import { arrive, useMetro } from "./metroTrip";
+import { playerPose, teleportPlayer } from "../player/LocalPlayer";
+import { pointAt } from "./metroTransport";
+import { arrive, DWELL_S, RIDE_SPEED, useMetro } from "./metroTrip";
 
 export function MetroRide() {
   const ride = useMetro((s) => s.ride);
   const camera = useThree((s) => s.camera);
-  const look = useMemo(() => new Vector3(), []);
-  const pos = useMemo(() => new Vector3(), []);
+  const here = useMemo(() => new Vector3(), []);
+  const ahead = useMemo(() => new Vector3(), []);
 
   useFrame((_, dt) => {
-    if (!ride) return;
-    ride.t = Math.min(ride.duration, ride.t + dt);
-    const f = ride.duration > 0 ? ride.t / ride.duration : 1;
-    // Ease in and out so it pulls away and slows into the platform.
-    const e = f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2;
-    at(ride.path, e, pos);
-    at(ride.path, Math.min(1, e + 0.02), look);
-    // A touch above and behind the point on the track, with a gentle sway.
-    const sway = Math.sin(ride.t * 2) * 0.3;
-    camera.position.set(pos.x - (look.x - pos.x) * 0.5, pos.y + 2.6, pos.z - (look.z - pos.z) * 0.5 + sway);
-    camera.lookAt(look.x, look.y + 1.5, look.z);
-    if (ride.t >= ride.duration) arrive(ride.to);
+    if (!ride) {
+      playerPose.externalCamera = false;
+      return;
+    }
+    playerPose.externalCamera = true;
+    const nowS = performance.now() / 1000;
+    const dwelling = nowS < ride.dwellUntil;
+    if (!dwelling) {
+      let next = ride.along + RIDE_SPEED * Math.min(dt, 0.05);
+      // Pull into the next station and dwell there.
+      const stop = ride.stops[ride.nextStop];
+      if (stop && next >= stop.along) {
+        next = stop.along;
+        ride.dwellUntil = nowS + DWELL_S;
+        ride.atStation = stop.name;
+        ride.nextStop++;
+      }
+      ride.along = next;
+    }
+    const s = ride.along;
+    const [x, y, z] = pointAt(ride.path, ride.cum, s);
+    here.set(x, y, z);
+    const [ax, ay, az] = pointAt(ride.path, ride.cum, Math.min(ride.total, s + 8));
+    ahead.set(ax, ay, az);
+    // Move the player (on foot, frozen) to the street under the train, so tiles stream in here.
+    teleportPlayer(x, z);
+    // Camera: up on the deck, a little behind, looking ahead down the line — you see the city.
+    const back = new Vector3(x - ax, 0, z - az).normalize();
+    camera.position.set(x + back.x * 6, y + 3.2, z + back.z * 6);
+    camera.lookAt(ahead.x, ahead.y + 1.5, ahead.z);
+    if (ride.along >= ride.total - 0.5) {
+      playerPose.externalCamera = false;
+      arrive(ride.to);
+    }
     else useMetro.setState({ ride: { ...ride } });
   });
   return null;
 }
-
-/** Point at fraction f (0..1) of a path's arc length. */
-function at(path: [number, number, number][], f: number, out: Vector3) {
-  if (path.length === 1) return out.set(...path[0]);
-  let total = 0;
-  for (let i = 1; i < path.length; i++) total += seg(path[i - 1], path[i]);
-  let want = f * total;
-  for (let i = 1; i < path.length; i++) {
-    const d = seg(path[i - 1], path[i]);
-    if (want <= d || i === path.length - 1) {
-      const u = d > 0 ? Math.max(0, Math.min(1, want / d)) : 0;
-      return out.set(path[i - 1][0] + (path[i][0] - path[i - 1][0]) * u, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * u, path[i - 1][2] + (path[i][2] - path[i - 1][2]) * u);
-    }
-    want -= d;
-  }
-  return out.set(...path[path.length - 1]);
-}
-
-const seg = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[2] - b[2]);

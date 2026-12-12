@@ -83,6 +83,8 @@ export const playerPose = {
   radius: 0.6,
   /** A minigame draws its own figure for the player (gully cricket's batter). */
   hidden: false,
+  /** The camera is driven elsewhere this frame (a Metro ride). */
+  externalCamera: false,
 };
 // For tests and the debug tools: the player's state from the browser console, and a way to move
 // them (on foot) to (x, z): held there in the air until the ground streams in, then put on it.
@@ -498,8 +500,11 @@ export function LocalPlayer() {
     });
     // Squeezed in by a wall, rise to look over the head rather than into the back.
     const lift = Math.max(0, 2.2 - arm.length) * 0.35;
-    camera.position.set(cam.x, cam.y + lift, cam.z);
-    camera.lookAt(arm.pivot.x, arm.pivot.y + lift * 0.5, arm.pivot.z);
+    // During a Metro ride the train view owns the camera (MetroRide.tsx).
+    if (!playerPose.externalCamera) {
+      camera.position.set(cam.x, cam.y + lift, cam.z);
+      camera.lookAt(arm.pivot.x, arm.pivot.y + lift * 0.5, arm.pivot.z);
+    }
     // Too close to the body to see past it: hide it rather than fill the screen.
     rig.root.visible = arm.length > 1.1 && !playerPose.hidden;
     playerPose.arm = arm.length;
