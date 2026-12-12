@@ -20,10 +20,12 @@ export interface QualityPreset {
   people: number;
 }
 
+// Agent counts are the biggest frame-rate lever (each vehicle and walker is simulated every frame).
+// Kept moderate so the streets feel busy near you without stalling on the large Phase 2 area.
 export const QUALITY: Record<Quality, QualityPreset> = {
-  low: { label: "Low (older phones)", dpr: 1, antialias: false, fogFar: 450, surfaceDetail: false, treeStride: 2, traffic: 70, people: 60 },
-  medium: { label: "Medium (phones)", dpr: [1, 1.25], antialias: false, fogFar: 600, surfaceDetail: true, treeStride: 1, traffic: 120, people: 120 },
-  high: { label: "High (laptops)", dpr: [1, 1.75], antialias: true, fogFar: 750, surfaceDetail: true, treeStride: 1, traffic: 180, people: 200 },
+  low: { label: "Low (older phones)", dpr: 1, antialias: false, fogFar: 420, surfaceDetail: false, treeStride: 2, traffic: 45, people: 40 },
+  medium: { label: "Medium (phones)", dpr: [1, 1.25], antialias: false, fogFar: 560, surfaceDetail: true, treeStride: 1, traffic: 75, people: 75 },
+  high: { label: "High (laptops)", dpr: [1, 1.5], antialias: true, fogFar: 700, surfaceDetail: true, treeStride: 1, traffic: 120, people: 130 },
 };
 
 export const QUALITY_ORDER: Quality[] = ["low", "medium", "high"];
