@@ -1,9 +1,17 @@
-# Performance report (M8)
+# Performance report (M8, updated for Phase 2)
 
 The plan's targets (v2-plan.md, R3 and R6): **30 fps on a mid-range Android phone at Medium**, and
 **60 fps on a laptop**. CI can't measure frame time: it renders in software. It checks draw calls
 and triangles instead (e2e/budget.spec.ts). Real frame times come from the benchmark below, run on
 real devices.
+
+> **Phase 2 note.** The city is now much larger (the Wardha Road corridor to the airport and the
+> railway station: ~1,320 tiles, 121k buildings, 24 Metro stations, ~103 MB of tiles). Streaming
+> still keeps only ~75 tiles loaded, so the per-frame render load is unchanged: the budget check
+> passes at **262 draw calls / 382k triangles** at Medium (night, rain). On the laptop, production
+> held 60/54/51 fps at Zero Mile on the extended area. Deeper building LOD for weaker phones on the
+> big area is a documented follow-up; the Auto-quality governor steps a struggling device down.
+> The three **real-device** rows below are still to be run on the Phase 2 build.
 
 ## How to run the benchmark
 
