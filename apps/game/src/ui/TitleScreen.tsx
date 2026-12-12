@@ -106,14 +106,14 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
         {auto ? `Auto is on ${QUALITY[quality].label.split(" ")[0]} now, and steps down a level if the game runs slowly.` : "Auto picks a level for this device and steps down if the game runs slowly."}
       </p>
       <p className="hint">
-        Keyboard and mouse: WASD or arrows to move, Shift to run, Space to jump, E to get on or off, buy food or start a
-        game of cricket or kite flying, drag to look around, wheel to zoom. M for the map, P for the phone (challenges,
-        shop, directions), R for the radio, Esc to close or stop.
+        Keyboard and mouse: WASD or arrows to move, Shift to run, Space to jump, E to get on or off, eat at a stall or
+        shop, take the Metro or start cricket or kite flying. F shoves someone, G snatches a nearby vehicle. Drag to look,
+        wheel to zoom. M for the map, P for the phone (challenges, shop, directions), R for the radio, Esc to close or stop.
       </p>
       <p className="hint">
-        Gamepad: left stick to move, right stick to look, A to jump, B to run, Y to get on or off or start things, RT and
-        LT for throttle and brake, LB and RB to zoom, Start for the map, Back for the phone. Touch: the stick and buttons,
-        drag to look, pinch to zoom.
+        Gamepad: left stick to move, right stick to look, A to jump, B to run, Y to get on or off or start things, X to
+        shove, RT and LT for throttle and brake, LB and RB to zoom, Start for the map, Back for the phone. Touch: the stick
+        and buttons, drag to look, pinch to zoom.
       </p>
     </Panel>
   );

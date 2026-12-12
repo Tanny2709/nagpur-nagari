@@ -77,7 +77,7 @@ pnpm citygen --area m1 --debug    # also write data/debug/m1-overlay.svg (OSM ce
 Raw downloads (OSM, elevation, Overture buildings and places, Open Buildings heights, WorldCover land cover) are cached by date in `data/raw/<area>/<date>/` (not committed). Areas are defined in `tools/citygen/areas.json`.
 
 **Controls:**
-- Keyboard and mouse: WASD or the arrow keys move you, Shift runs and Space jumps. E gets on or off (in or out of) the nearest vehicle, buys food at a stall or starts cricket or kite flying; W and S are throttle and brake, then reverse. Drag to look around, wheel to zoom. M opens the map, P the phone, R changes radio station, Esc closes.
+- Keyboard and mouse: WASD or the arrow keys move you, Shift runs and Space jumps. E gets on or off (in or out of) the nearest vehicle, eats at a stall or shop, takes the Metro, or starts cricket or kite flying; W and S are throttle and brake, then reverse. **F** shoves the person ahead of you and **G** snatches a nearby vehicle (non-lethal; off near places of worship). Drag to look around, wheel to zoom. M opens the map, P the phone, R changes radio station, Esc closes.
 - Gamepad (standard mapping): left stick moves, right stick looks, A jumps, B (or L3) runs, Y gets on or off a vehicle, RT and LT are throttle and brake, LB and RB zoom. Start opens the map (B closes it), Back the phone, D-pad right changes station.
 - Touch: the on-screen stick and Run, Jump and get-on buttons (the stick drives and steers); drag to look, pinch to zoom.
 
