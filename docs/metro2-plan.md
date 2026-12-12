@@ -5,8 +5,10 @@ Metro: ride an escalator up into a concourse with a ticket counter and a couple 
 again to the platform, board a train you can see from outside as it runs, hear each stop announced
 in Marathi, and ride down the escalator at the far end. Plus: show the real (system) time in game.
 
-> Status: **draft for your review.** Two decisions below (the clock, and how interactive the station
-> is) change the build — please pick before I start. Nothing here is built yet.
+> Status: **approved (12 Dec 2026).** Decisions: **(1)** the world runs on **real system time**;
+> **(2)** the station is **fully walkable** (ride the escalators, walk the concourse); **(3)** the
+> ride **auto-cycles all three camera views** (forward, external, window). Building now, milestone by
+> milestone.
 
 ## Where we are today (what this builds on)
 - A station already has a **concourse box under the deck, piers, a platform, a roof, and stair +

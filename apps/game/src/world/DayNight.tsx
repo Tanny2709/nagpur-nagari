@@ -21,6 +21,12 @@ const GROUND_DAY = new Color("#8a7350");
 // City glow from below at night: the warm haze of street and shop lights.
 const GROUND_NIGHT = new Color("#4a3a2c");
 
+/** The real system time as an hour of the day (0..24), for the real-life clock (metro2-plan MT4). */
+function realHour(): number {
+  const d = new Date();
+  return (d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600) % 24;
+}
+
 export function DayNight({ fogFar }: { fogFar: number }) {
   const scene = useThree((s) => s.scene);
   const hemi = useRef<HemisphereLight>(null);
@@ -31,7 +37,7 @@ export function DayNight({ fogFar }: { fogFar: number }) {
   const grey = useMemo(() => new Color(), []);
 
   useEffect(() => {
-    dayClock.hour = START_TIME ?? START_HOUR;
+    dayClock.hour = START_TIME ?? realHour();
   }, []);
   useEffect(() => {
     scene.background = background;
@@ -44,7 +50,11 @@ export function DayNight({ fogFar }: { fogFar: number }) {
 
   useFrame(({ scene }, dt) => {
     if (running) {
-      dayClock.hour = (dayClock.hour + (dt * GAME_MINUTES_PER_SECOND) / 60) % 24;
+      // The world runs on your real system clock (so day/night matches real life), unless ?time=
+      // pins it for debugging or the benchmark (then it runs at the old fast rate from there).
+      // Paused (the map open) stops this useFrame, so the clock freezes while the map is up.
+      if (START_TIME === undefined) dayClock.hour = realHour();
+      else dayClock.hour = (dayClock.hour + (dt * GAME_MINUTES_PER_SECOND) / 60) % 24;
       stepWeather(dt);
     }
     skyAt(dayClock.hour, sky);
