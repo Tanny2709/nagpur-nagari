@@ -1,5 +1,5 @@
 // Graphics presets. Medium is the performance target: 30 fps on a mid-range Android phone.
-// Ultra and auto-detect come in M8.
+// Auto picks one per device and steps down when it struggles (autoQuality.ts).
 
 import type { Quality } from "./save";
 

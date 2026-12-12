@@ -2,6 +2,8 @@
 // tile, painted per vehicle, each vehicle with a box collider so you can't walk or drive through
 // it. A tile's are rebuilt when the player takes one or leaves one there.
 
+import { equipped } from "../game/progress";
+import { cityFile } from "../world/cityData";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { useEffect, useMemo } from "react";
@@ -47,10 +49,9 @@ export function ParkedVehicles({ area }: { area: string }) {
       // late): those are filled in below.
       parked.add({ kind, x, z, y: groundAt(ctx, x, z) ?? Number.NaN, heading, paint, own });
     };
-    place("scooter", SCOOTER_PARK.x, SCOOTER_PARK.z, SCOOTER_PARK.heading, OWN_PAINT, true);
-    fetch(`/city/${area}/props.json`)
-      .then((r) => (r.ok ? r.json() : undefined))
-      .then((d: { parked?: number[] } | undefined) => {
+    place("scooter", SCOOTER_PARK.x, SCOOTER_PARK.z, SCOOTER_PARK.heading, equipped("paint") ?? OWN_PAINT, true);
+    cityFile(area, "props.json")
+      .then((d) => {
         if (cancelled || !d?.parked) return;
         const p = d.parked;
         for (let k = 0; k < p.length; k += 4) {

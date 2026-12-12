@@ -30,6 +30,7 @@ interface Edge {
   fwd: boolean;
   bwd: boolean;
   speed: number;
+  highway?: string;
 }
 
 /** Cell size (m) of the grid used to find the road nearest a point. */
@@ -69,7 +70,7 @@ export class Router {
       const to = this.nodeIndex.get(raw.to ?? -1) ?? this.nearestNode(pts[pts.length - 1]);
       const speed = (e.speedKmh || 30) / 3.6;
       this.maxSpeed = Math.max(this.maxSpeed, speed);
-      this.edges.push({ from, to, pts, cum, length: cum[cum.length - 1], fwd: d.fwd, bwd: d.bwd, speed });
+      this.edges.push({ from, to, pts, cum, length: cum[cum.length - 1], fwd: d.fwd, bwd: d.bwd, speed, highway: e.highway });
       this.out[from].push({ edge: k, fwd: true });
       this.out[to].push({ edge: k, fwd: false });
       for (let i = 1; i < pts.length; i++) this.addToGrid(k, pts[i - 1], pts[i]);
@@ -99,7 +100,7 @@ export class Router {
   }
 
   /** The point on a road nearest (x, z), searching out to `maxM`. */
-  nearest(x: number, z: number, maxM = 400): { edge: number; s: number; point: XZ; dist: number } | undefined {
+  nearest(x: number, z: number, maxM = 400, accept?: (highway: string | undefined) => boolean): { edge: number; s: number; point: XZ; dist: number } | undefined {
     let best: { edge: number; s: number; point: XZ; dist: number } | undefined;
     const ci = Math.floor(x / CELL);
     const cj = Math.floor(z / CELL);
@@ -109,6 +110,7 @@ export class Router {
           if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r) continue;
           for (const k of this.grid.get(`${i},${j}`) ?? []) {
             const e = this.edges[k];
+            if (accept && !accept(e.highway)) continue;
             for (let n = 1; n < e.pts.length; n++) {
               const [ax, az] = e.pts[n - 1];
               const [bx, bz] = e.pts[n];
@@ -125,6 +127,21 @@ export class Router {
       if (best && best.dist <= r * CELL) break;
     }
     return best && best.dist <= maxM ? best : undefined;
+  }
+
+  /** A random point on the roads (challenges.ts's fallback when there's no place to go). */
+  somewhere(rand: () => number): XZ | undefined {
+    if (!this.edges.length) return undefined;
+    const e = this.edges[Math.floor(rand() * this.edges.length)];
+    return e.pts[Math.floor(e.pts.length / 2)];
+  }
+
+  /** Direction of the road (radians, game heading: 0 is +z) at distance s along an edge. */
+  headingAt(edge: number, s: number) {
+    const e = this.edges[edge];
+    let i = 1;
+    while (i < e.cum.length - 1 && e.cum[i] < s) i++;
+    return Math.atan2(e.pts[i][0] - e.pts[i - 1][0], e.pts[i][1] - e.pts[i - 1][1]);
   }
 
   /** The way from `a` to `b`, or undefined if either is far from any road or b can't be reached. */

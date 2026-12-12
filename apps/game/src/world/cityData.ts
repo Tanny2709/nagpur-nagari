@@ -2,6 +2,7 @@
 // walkers, the map and the GPS all read the same road graph. Treat what comes back as read-only.
 
 import type { MetroFile } from "./metro/track";
+import type { PropsFile } from "./Props";
 import type { RoadGraph } from "./trafficSim";
 import type { WalkGraph } from "./walkSim";
 
@@ -19,6 +20,8 @@ interface Files {
   "walkgraph.json": WalkGraph;
   "metro.json": MetroFile;
   "map.json": MapFile;
+  /** Parked vehicles too ([x, z, heading, kind], vehicles/ParkedVehicles.tsx). */
+  "props.json": PropsFile & { parked?: number[] };
 }
 
 const cache = new Map<string, Promise<unknown>>();

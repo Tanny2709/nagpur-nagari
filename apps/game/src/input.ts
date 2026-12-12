@@ -22,6 +22,8 @@ export const input = {
   zoom: 1,
   /** performance.now() of the last deliberate camera move, for swinging it back behind. */
   cameraMovedAt: 0,
+  /** A minigame or menu has the controls: the player stands still (game/activities.ts). */
+  frozen: false,
   /** Gamepad, refreshed by pollGamepad() each frame. */
   pad: { connected: false, x: 0, y: 0, throttle: 0, run: false, jump: false },
 };
@@ -69,6 +71,7 @@ if (typeof window !== "undefined") {
 }
 
 export function readMove() {
+  if (input.frozen) return { forward: 0, right: 0, throttle: 0, run: false, jump: false };
   const k = input.keys;
   const pad = input.pad;
   const forward = clamp((k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0) + input.joyY + pad.y);

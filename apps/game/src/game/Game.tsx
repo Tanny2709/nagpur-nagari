@@ -1,13 +1,18 @@
 import { Canvas, useFrame } from "@react-three/fiber";
+import { FpsGovernor } from "../autoQuality";
+import { toast } from "./progress";
+import { ChallengeView } from "./ChallengeView";
+import { ActivitiesView } from "./ActivitiesView";
 import { Physics } from "@react-three/rapier";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Vector3 } from "three";
 import { listen, setAudioPaused, setSoundOn } from "../world/audio";
 import { bindCameraDrag } from "../input";
 import { CITY_AREAS } from "../config";
-import { AREA, PEOPLE_COUNT, TRAFFIC_COUNT } from "../debug";
+import { AREA, BENCH, PEOPLE_COUNT, TRAFFIC_COUNT } from "../debug";
+import { Bench } from "./BenchRunner";
 import { QUALITY } from "../quality";
-import { useGame } from "../store";
+import { updateSettings, useGame } from "../store";
 import { Pedestrians } from "../world/Pedestrians";
 import { Traffic } from "../world/Traffic";
 import { DayNight } from "../world/DayNight";
@@ -22,7 +27,7 @@ import { LocalPlayer } from "../player/LocalPlayer";
 import { ParkedVehicles } from "../vehicles/ParkedVehicles";
 import { Metro } from "../world/metro/Metro";
 import { cameraDir } from "../map/draw";
-import { photoRequest } from "../ui/Phone";
+import { photoListeners, photoRequest } from "../ui/Phone";
 import { dayClock, formatClock } from "../world/sky";
 
 export function Game() {
@@ -80,6 +85,9 @@ export function Game() {
               <ParkedVehicles area={area} />
               <Metro area={area} />
               <LocalPlayer />
+              {cityReady && <ActivitiesView area={area} />}
+              {cityReady && <ChallengeView />}
+              {cityReady && BENCH && <Bench />}
             </Physics>
             {cityReady && (TRAFFIC_COUNT ?? QUALITY[quality].traffic) > 0 && <Traffic area={area} count={TRAFFIC_COUNT ?? QUALITY[quality].traffic} />}
             {cityReady && (PEOPLE_COUNT ?? QUALITY[quality].people) > 0 && <Pedestrians area={area} count={PEOPLE_COUNT ?? QUALITY[quality].people} />}
@@ -100,6 +108,7 @@ function PhotoTaker() {
     if (!photoRequest.pending) return;
     photoRequest.pending = false;
     gl.render(scene, camera);
+    for (const l of photoListeners) l();
     // toBlob takes its snapshot now, while the frame just drawn is still in the buffer.
     gl.domElement.toBlob((blob) => {
       if (!blob) return;
@@ -131,10 +140,22 @@ function Listener() {
  */
 function FpsMeter() {
   const acc = useRef({ frames: 0, time: 0 });
+  const governor = useMemo(() => new FpsGovernor(), []);
   useFrame(({ gl }, dt) => {
     acc.current.frames++;
     acc.current.time += dt;
     if (acc.current.time >= 1) {
+      // Auto quality: a struggling device steps down a preset (only counting seconds of play).
+      const g = useGame.getState();
+      const fps = acc.current.frames / acc.current.time;
+      if (!g.settings.auto || g.city?.status !== "ready" || g.mapOpen || document.hidden || BENCH) governor.pause();
+      else {
+        const lower = governor.sample(fps, g.settings.quality);
+        if (lower) {
+          void updateSettings({ quality: lower });
+          toast(`Graphics set to ${QUALITY[lower].label.split(" ")[0]} to keep things smooth (Settings to change)`, 5);
+        }
+      }
       // useFrame runs before this frame renders, so info.render still holds the last frame.
       const { render, memory } = gl.info;
       useGame.setState({

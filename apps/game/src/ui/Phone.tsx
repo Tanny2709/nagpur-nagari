@@ -12,13 +12,16 @@ import { weather, WEATHER_LABEL, type WeatherKind } from "../world/weather";
 import { STATIONS } from "../world/radio";
 import { useCityMap } from "./Minimap";
 import { tune, useRadio } from "./RadioControl";
+import { ChallengesApp, DiaryApp, ShopApp } from "./PhoneApps";
 
-type App = "home" | "directions" | "radio" | "weather";
+type App = "home" | "directions" | "radio" | "weather" | "challenges" | "shop" | "diary";
 
 const ICON: Record<WeatherKind, string> = { clear: "☀️", hazy: "🌫️", cloudy: "☁️", rain: "🌧️", storm: "⛈️" };
 
 /** Asks the 3D view for a picture (game/Game.tsx's PhotoTaker answers). */
 export const photoRequest = { pending: false };
+/** Told after each photo (the sightseeing challenge). */
+export const photoListeners = new Set<() => void>();
 
 export function Phone() {
   const open = useGame((s) => s.phoneOpen);
@@ -36,6 +39,9 @@ export function Phone() {
             <AppButton icon="🧭" label="Directions" onClick={() => setApp("directions")} />
             <AppButton icon="📻" label="Radio" onClick={() => setApp("radio")} />
             <AppButton icon={ICON[weather.kind]} label="Weather" onClick={() => setApp("weather")} />
+            <AppButton icon="🏁" label="Challenges" onClick={() => setApp("challenges")} />
+            <AppButton icon="🛍️" label="Shop" onClick={() => setApp("shop")} />
+            <AppButton icon="📒" label="Diary" onClick={() => setApp("diary")} />
             <AppButton
               icon="📷"
               label="Camera"
@@ -48,6 +54,9 @@ export function Phone() {
         {app === "directions" && <Directions done={close} />}
         {app === "radio" && <RadioApp />}
         {app === "weather" && <WeatherApp />}
+        {app === "challenges" && <ChallengesApp done={close} />}
+        {app === "shop" && <ShopApp />}
+        {app === "diary" && <DiaryApp />}
       </div>
       <div className="phone-nav">
         {app !== "home" && <button onClick={() => setApp("home")}>‹ Back</button>}

@@ -2,9 +2,13 @@
 // IndexedDB first, localStorage if IndexedDB is unavailable (private mode, old WebViews),
 // memory as a last resort so the game still runs.
 
+import { deviceInfo, pickQuality } from "./autoQuality";
+
 export type Quality = "low" | "medium" | "high";
 
 export const SAVE_VERSION = 1;
+/** Pocket money for a new game: enough for a chai and a samosa before earning any. */
+export const STARTING_COINS = 50;
 
 export interface SaveGame {
   version: typeof SAVE_VERSION;
@@ -13,10 +17,16 @@ export interface SaveGame {
   coins: number;
   unlocks: string[];
   completedChallenges: string[];
+  /** Best scores and times, and counts (M8): e.g. "cricket" runs, "race:sitabuldi" seconds. */
+  stats?: Record<string, number>;
+  /** What's worn and ridden, from the unlocks: shirt colour, the scooter's paint. */
+  equipped?: Record<string, string>;
 }
 
 export interface Settings {
   quality: Quality;
+  /** The preset is picked for the device and stepped down if it struggles (autoQuality.ts). */
+  auto: boolean;
   /** Street sounds (horns so far). */
   sound: boolean;
 }
@@ -32,12 +42,11 @@ const GAME_KEY = "save";
 const SETTINGS_KEY = "settings";
 
 export function newGame(now = Date.now()): SaveGame {
-  return { version: SAVE_VERSION, createdAt: now, updatedAt: now, coins: 0, unlocks: [], completedChallenges: [] };
+  return { version: SAVE_VERSION, createdAt: now, updatedAt: now, coins: STARTING_COINS, unlocks: [], completedChallenges: [], stats: {}, equipped: {} };
 }
 
 export function defaultSettings(): Settings {
-  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-  return { quality: touch ? "medium" : "high", sound: true };
+  return { quality: pickQuality(deviceInfo()), sound: true, auto: true };
 }
 
 /** Accepts only well-formed saves of a version we understand; anything else counts as no save. */
@@ -54,14 +63,29 @@ export function parseSave(raw: unknown): SaveGame | null {
     coins: Math.max(0, Math.floor(s.coins)),
     unlocks: s.unlocks.filter((u): u is string => typeof u === "string"),
     completedChallenges: s.completedChallenges.filter((c): c is string => typeof c === "string"),
+    stats: record(s.stats, (v): v is number => typeof v === "number" && Number.isFinite(v)),
+    equipped: record(s.equipped, (v): v is string => typeof v === "string"),
   };
+}
+
+/** A plain object's entries that pass `ok` (older saves have none: an empty record). */
+function record<T>(raw: unknown, ok: (v: unknown) => v is T): Record<string, T> {
+  const out: Record<string, T> = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) for (const [k, v] of Object.entries(raw)) if (ok(v)) out[k] = v;
+  return out;
 }
 
 export function parseSettings(raw: unknown): Settings {
   const d = defaultSettings();
   if (!raw || typeof raw !== "object") return d;
-  const { quality: q, sound } = raw as Partial<Settings>;
-  return { quality: q === "low" || q === "medium" || q === "high" ? q : d.quality, sound: typeof sound === "boolean" ? sound : d.sound };
+  const { quality: q, sound, auto } = raw as Partial<Settings>;
+  const quality = q === "low" || q === "medium" || q === "high" ? q : undefined;
+  return {
+    quality: quality ?? d.quality,
+    sound: typeof sound === "boolean" ? sound : d.sound,
+    // Saved before M8 with a preset in it: that was a choice, keep it.
+    auto: typeof auto === "boolean" ? auto : !quality,
+  };
 }
 
 export function createSaveStore(kv: KV) {

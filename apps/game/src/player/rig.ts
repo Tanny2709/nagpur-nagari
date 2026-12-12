@@ -45,6 +45,21 @@ export class Rig {
   private readonly material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
   private readonly geometries: BufferGeometry[] = [];
 
+  /** Repaints every vertex of colour `from` (a shirt bought in the phone's shop). */
+  recolour(from: string, to: string) {
+    const a = new Color(from), b = new Color(to);
+    for (const g of this.geometries) {
+      const c = g.getAttribute("color") as Float32BufferAttribute;
+      let changed = false;
+      for (let i = 0; i < c.count; i++)
+        if (Math.abs(c.getX(i) - a.r) < 1e-4 && Math.abs(c.getY(i) - a.g) < 1e-4 && Math.abs(c.getZ(i) - a.b) < 1e-4) {
+          c.setXYZ(i, b.r, b.g, b.b);
+          changed = true;
+        }
+      if (changed) c.needsUpdate = true;
+    }
+  }
+
   constructor(look: Look) {
     const mesh = (parent: Group, g: BufferGeometry) => {
       this.geometries.push(g);

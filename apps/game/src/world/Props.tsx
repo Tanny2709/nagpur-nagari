@@ -39,6 +39,7 @@ import type { Quality } from "../save";
 import { useGame } from "../store";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { groundAt } from "./ground";
+import { cityFile } from "./cityData";
 import { type ColliderDesc, NearColliders } from "./nearColliders";
 import { cityStream, tileAt } from "./tiles";
 import { playerPose } from "../player/LocalPlayer";
@@ -258,8 +259,7 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/city/${area}/props.json`)
-      .then((r) => (r.ok ? (r.json() as Promise<PropsFile>) : undefined))
+    cityFile(area, "props.json")
       .then((d) => !cancelled && d && setData(d))
       .catch((e) => console.warn("props: none", e));
     return () => {

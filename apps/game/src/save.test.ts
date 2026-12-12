@@ -46,7 +46,7 @@ describe.each([
   it("New game erases progress but keeps settings", async () => {
     const saves = createSaveStore(makeKV());
     await saves.saveGame({ ...newGame(), coins: 99 });
-    await saves.saveSettings({ quality: "low", sound: false });
+    await saves.saveSettings({ quality: "low", sound: false, auto: false });
     await saves.deleteGame();
     expect(await saves.loadGame()).toBeNull();
     expect((await saves.loadSettings()).quality).toBe("low");

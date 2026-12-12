@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 import { input, onUiAction } from "../input";
 import { Minimap } from "./Minimap";
 import { RadioControl } from "./RadioControl";
+import { Coins, FoodStall, MinigameHud, Toasts } from "./ActivityUi";
+import { ChallengeHud } from "./PhoneApps";
+import { useActivity } from "../game/activities";
 import { playerPose } from "../player/LocalPlayer";
 import { quitToTitle, useGame } from "../store";
 import { dayClock, formatClock } from "../world/sky";
@@ -41,10 +44,12 @@ export function Hud() {
   const vehicle = useGame((s) => s.vehicle);
   const city = useGame((s) => s.city);
   const pad = useGamepad();
+  const thing = useActivity((s) => s.near);
+  const busy = useActivity((s) => !!s.running);
   return (
     <div className="hud">
       <div className="topbar">
-        <strong>{GAME_NAME}</strong> · <Place /> · <Clock /> · <span data-testid="fps">{fps}</span> fps
+        <strong>{GAME_NAME}</strong> · <Place /> · <Clock /> · <span data-testid="fps">{fps}</span> fps · <Coins />
         <span className="topbar-buttons">
           <button className="menu-btn" onClick={() => toggle("mapOpen")} data-testid="map-btn">
             Map
@@ -67,7 +72,16 @@ export function Hud() {
           }`}
         </div>
       )}
+      {!near && mode === "walk" && thing && !busy && (
+        <div className="prompt" data-testid="activity-prompt">
+          {`${pad ? "Y" : "E / 🛵"} to ${thing.label}`}
+        </div>
+      )}
       {mode === "drive" && <Speedo />}
+      <ChallengeHud />
+      <Toasts />
+      <MinigameHud />
+      <FoodStall />
 
       {city?.status === "loading" && (
         <div className="prompt" role="status">

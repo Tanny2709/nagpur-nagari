@@ -1,4 +1,5 @@
 import { prefetchPlay } from "../play/load";
+import { deviceInfo, pickQuality } from "../autoQuality";
 import { BUILDINGS_CREDIT, ELEVATION_CREDIT, LANDCOVER_CREDIT, PLACES_CREDIT, GAME_NAME, GAME_TITLE, OSM_CREDIT } from "../config";
 import type { Quality } from "../save";
 import { QUALITY, QUALITY_ORDER } from "../quality";
@@ -75,7 +76,9 @@ function Panel({ title, onClose, children }: { title: string; onClose: () => voi
 
 function SettingsPanel({ onClose }: { onClose: () => void }) {
   const quality = useGame((s) => s.settings.quality);
+  const auto = useGame((s) => s.settings.auto);
   const sound = useGame((s) => s.settings.sound);
+  const picked = pickQuality(deviceInfo());
   return (
     <Panel title="Settings" onClose={onClose}>
       <label>
@@ -83,7 +86,15 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       </label>
       <label>
         Graphics
-        <select value={quality} onChange={(e) => void updateSettings({ quality: e.target.value as Quality })}>
+        <select
+          value={auto ? "auto" : quality}
+          data-testid="quality"
+          onChange={(e) => {
+            const v = e.target.value;
+            void updateSettings(v === "auto" ? { auto: true, quality: picked } : { auto: false, quality: v as Quality });
+          }}
+        >
+          <option value="auto">Auto (for this device: {QUALITY[picked].label.split(" ")[0]})</option>
           {QUALITY_ORDER.map((q) => (
             <option key={q} value={q}>
               {QUALITY[q].label}
@@ -91,14 +102,18 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
           ))}
         </select>
       </label>
-      <p className="hint">Ultra and automatic detection arrive in M8.</p>
       <p className="hint">
-        Keyboard and mouse: WASD or arrows to move, Shift to run, Space to jump, E to get on or off the scooter, drag
-        to look around, wheel to zoom.
+        {auto ? `Auto is on ${QUALITY[quality].label.split(" ")[0]} now, and steps down a level if the game runs slowly.` : "Auto picks a level for this device and steps down if the game runs slowly."}
       </p>
       <p className="hint">
-        Gamepad: left stick to move, right stick to look, A to jump, B to run, Y to get on or off, RT and LT for
-        throttle and brake, LB and RB to zoom. Touch: the stick and buttons, drag to look, pinch to zoom.
+        Keyboard and mouse: WASD or arrows to move, Shift to run, Space to jump, E to get on or off, buy food or start a
+        game of cricket or kite flying, drag to look around, wheel to zoom. M for the map, P for the phone (challenges,
+        shop, directions), R for the radio, Esc to close or stop.
+      </p>
+      <p className="hint">
+        Gamepad: left stick to move, right stick to look, A to jump, B to run, Y to get on or off or start things, RT and
+        LT for throttle and brake, LB and RB to zoom, Start for the map, Back for the phone. Touch: the stick and buttons,
+        drag to look, pinch to zoom.
       </p>
     </Panel>
   );

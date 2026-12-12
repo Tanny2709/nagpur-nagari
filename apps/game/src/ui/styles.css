@@ -607,3 +607,253 @@ body,
   font-size: 11px;
   opacity: 0.85;
 }
+
+/* ---------- things to do (M8) ---------- */
+.coins {
+  background: rgb(0 0 0 / 0.4);
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.toasts {
+  position: absolute;
+  left: 12px;
+  top: 30%;
+  display: grid;
+  gap: 6px;
+  max-width: min(360px, 70vw);
+}
+.toast {
+  background: rgb(0 0 0 / 0.6);
+  padding: 6px 12px;
+  border-radius: 10px;
+  animation: toast-in 0.25s ease-out;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+.minigame {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgb(0 0 0 / 0.6);
+  padding: 8px 16px;
+  border-radius: 12px;
+  text-align: center;
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  min-width: 220px;
+}
+.minigame .menu-btn {
+  justify-self: center;
+  margin-top: 4px;
+}
+.minigame-big {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(32px, 7vw, 64px);
+  font-weight: 800;
+  color: #ffd54f;
+  text-shadow: 0 3px 10px rgb(0 0 0 / 0.6);
+  white-space: nowrap;
+  animation: big-in 0.3s ease-out;
+}
+@keyframes big-in {
+  from {
+    transform: translateX(-50%) scale(0.6);
+    opacity: 0;
+  }
+}
+.minigame-hint {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgb(0 0 0 / 0.5);
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  max-width: 92vw;
+  text-align: center;
+}
+.stall {
+  text-shadow: none;
+  position: fixed;
+  left: 50%;
+  bottom: 18%;
+  transform: translateX(-50%);
+  width: min(360px, 92vw);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 8px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.35);
+}
+.stall header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.stall h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.stall .hint {
+  margin: 0;
+  font-size: 12px;
+  color: #6b5a4c;
+}
+.stall-row,
+.stall-close {
+  font: inherit;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #eadbc8;
+  color: var(--ink);
+  cursor: pointer;
+}
+.stall-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+}
+.stall-row small {
+  display: block;
+  font-size: 11px;
+  color: #6b5a4c;
+}
+.stall-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.stall-row kbd {
+  font-size: 11px;
+  background: #fff;
+  border-radius: 4px;
+  padding: 0 5px;
+  margin-right: 4px;
+}
+.stall-close {
+  background: var(--ink);
+  color: var(--paper);
+}
+.challenge {
+  position: absolute;
+  top: 44px;
+  left: 12px;
+  background: rgb(0 0 0 / 0.6);
+  padding: 8px 14px;
+  border-radius: 12px;
+  display: grid;
+  gap: 2px;
+  max-width: min(320px, 55vw);
+  font-variant-numeric: tabular-nums;
+}
+.challenge .late {
+  color: #ff8a80;
+  font-weight: 700;
+}
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgb(0 0 0 / 0.3);
+  vertical-align: -1px;
+}
+.phone-row:disabled {
+  opacity: 0.55;
+}
+.diary h3 {
+  margin: 8px 0 2px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+.diary-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 3px 2px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+}
+.bench-status {
+  position: fixed;
+  bottom: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgb(0 0 0 / 0.7);
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: 10px;
+  pointer-events: none;
+}
+.bench-report {
+  text-shadow: none;
+  position: fixed;
+  inset: 5% 50% auto auto;
+  transform: translateX(50%);
+  width: min(560px, 94vw);
+  max-height: 90%;
+  overflow: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 16px 20px;
+  display: grid;
+  gap: 8px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.4);
+}
+.bench-report h2,
+.bench-report p {
+  margin: 0;
+}
+.bench-report table {
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.bench-report td,
+.bench-report th {
+  padding: 3px 6px;
+  text-align: right;
+  border-bottom: 1px solid #eadbc8;
+}
+.bench-report td:first-child,
+.bench-report th:first-child {
+  text-align: left;
+}
+.bench-report .total td {
+  font-weight: 700;
+}
+.bench-report .hint {
+  font-size: 12px;
+  color: #6b5a4c;
+}
+.bench-report button {
+  font: inherit;
+  font-weight: 700;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+}
+.bench-report textarea {
+  font: 11px ui-monospace, monospace;
+  width: 100%;
+  box-sizing: border-box;
+}

@@ -6,6 +6,8 @@
 // ball at each wheel, so it rolls up kerbs and can't push its nose through walls. Either way
 // the body turns with the heading and its centre sits BODY_UP above the ground.
 
+import { equipped } from "../game/progress";
+import { energy, useActivity } from "../game/activities";
 import { useFrame, useThree } from "@react-three/fiber";
 import { wetGrip } from "../world/weather";
 import { BallCollider, CapsuleCollider, CuboidCollider, RigidBody, type RapierRigidBody, useRapier } from "@react-three/rapier";
@@ -70,6 +72,8 @@ export const playerPose = {
   vehicle: undefined as DriveKind | undefined,
   /** How wide the player is for traffic to keep clear of (m). */
   radius: 0.6,
+  /** A minigame draws its own figure for the player (gully cricket's batter). */
+  hidden: false,
 };
 // For tests and the debug tools: the player's state from the browser console, and a way to move
 // them (on foot) to (x, z): held there in the air until the ground streams in, then put on it.
@@ -79,6 +83,8 @@ if (typeof window !== "undefined" && DEBUG_AT_START) {
   w.nagariPlayer = playerPose;
   w.nagariTeleport = (x, z) => void (teleportTo = { x, z });
 }
+/** Moves the player (on foot) to (x, z) next frame: the benchmark's stops. */
+export const teleportPlayer = (x: number, z: number) => void (teleportTo = { x, z });
 
 /** A vehicle being driven, with its handling, engine and sound, and the suspension's state. */
 interface Driving {
@@ -104,6 +110,13 @@ export function LocalPlayer() {
   const [driving, setDriving] = useState<{ kind: DriveKind; paint: string }>();
   const rig = useMemo(() => new Rig(LOOK), []);
   useEffect(() => () => rig.dispose(), [rig]);
+  // The shirt bought and put on in the phone's shop.
+  const shirt = useGame((s) => s.game?.equipped?.shirt ?? LOOK.shirt);
+  const worn = useRef(LOOK.shirt);
+  useEffect(() => {
+    rig.recolour(worn.current, shirt);
+    worn.current = shirt;
+  }, [rig, shirt]);
   const vehicle = useMemo(() => (driving ? new VehicleVisual(driving.kind, driving.paint) : undefined), [driving]);
   useEffect(() => () => vehicle?.dispose(), [vehicle]);
   // The rider sits in the vehicle's chassis (leaning with a two-wheeler); on foot, in the body.
@@ -224,7 +237,9 @@ export function LocalPlayer() {
         return !world.castRay(ray, out + 0.4, true, undefined, undefined, undefined, rb);
       };
       const side = clear(1) || !clear(-1) ? 1 : -1;
-      parked.add({ kind: d.from.kind, x: pos.x, z: pos.z, y: pos.y - BODY_UP, heading: st.heading, paint: d.from.paint, own: d.from.own });
+      // Your own scooter takes the paint bought while riding it.
+      const paint = d.from.own ? (equipped("paint") ?? d.from.paint) : d.from.paint;
+      parked.add({ kind: d.from.kind, x: pos.x, z: pos.z, y: pos.y - BODY_UP, heading: st.heading, paint, own: d.from.own });
       rb.setTranslation({ x: pos.x + leftX * out * side, y: pos.y + 0.05, z: pos.z + leftZ * out * side }, true);
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
       st.drive = undefined;
@@ -233,9 +248,10 @@ export function LocalPlayer() {
       useGame.setState({ mode: "walk", vehicle: undefined });
     };
 
-    if (consumeInteract()) {
+    if (consumeInteract() && !input.frozen) {
       if (st.mode === "walk" && near && Number.isFinite(near.y)) getOn(near);
       else if (st.drive && Math.abs(st.drive.dyn.speed) < GET_OFF_BELOW) getOff(st.drive);
+      else if (st.mode === "walk") useActivity.getState().near?.start();
     }
 
     // On the ground: a short ray under the body finds it, and not just after a jump. The
@@ -256,7 +272,8 @@ export function LocalPlayer() {
         const yaw = input.camYaw;
         const dx = (-Math.sin(yaw) * move.forward + Math.cos(yaw) * move.right) / len;
         const dz = (-Math.cos(yaw) * move.forward - Math.sin(yaw) * move.right) / len;
-        const speed = (move.run ? SPEED.run : SPEED.walk) * Math.min(1, len);
+        // Food gives energy: a faster run for a while.
+        const speed = (move.run ? SPEED.run * (performance.now() < energy.until ? 1.25 : 1) : SPEED.walk) * Math.min(1, len);
         wx = dx * speed;
         wz = dz * speed;
         st.heading = lerpAngle(st.heading, Math.atan2(dx, dz), 1 - Math.exp(-dt * TURN_RATE));
@@ -414,7 +431,7 @@ export function LocalPlayer() {
     camera.position.set(cam.x, cam.y + lift, cam.z);
     camera.lookAt(arm.pivot.x, arm.pivot.y + lift * 0.5, arm.pivot.z);
     // Too close to the body to see past it: hide it rather than fill the screen.
-    rig.root.visible = arm.length > 1.1;
+    rig.root.visible = arm.length > 1.1 && !playerPose.hidden;
     playerPose.arm = arm.length;
     // A slightly wider view at speed.
     const fov = FOV + (d ? Math.min(9, speed * 0.35) : 3 * runT);

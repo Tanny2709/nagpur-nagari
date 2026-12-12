@@ -86,6 +86,16 @@ export class ParkedStore {
     return v;
   }
 
+  /** Repaints the player's own vehicle where it stands (bought in the phone's shop). */
+  repaintOwn(paint: string) {
+    const v = this.list.find((p) => p.own);
+    if (!v) return false;
+    v.paint = paint;
+    this.dirty.add(tileAt(v.x, v.z));
+    this.version++;
+    return true;
+  }
+
   clear() {
     this.list.length = 0;
     this.byTile.clear();
