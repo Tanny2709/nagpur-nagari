@@ -14,6 +14,7 @@ import { rings as osmRings } from "./landcover.ts";
 import { type TileSink, toGame } from "./mesh.ts";
 import type { Terrain } from "./terrain.ts";
 import { SIGN_VARIANTS, type ShopPoint } from "./shops.ts";
+import { FOOTPATH_HEIGHT_M } from "./roads/surfaces.ts";
 
 export type HeightSource = "osm" | "open-buildings" | "neighbours" | "rule";
 
@@ -557,9 +558,19 @@ export function emitBuildings(
     if (!b) return;
     count++;
     const color = f.worship ? WORSHIP_COLOUR : FACADE[Math.floor(hash01(f.seed + 7) * FACADE.length)];
-    // Sit on the lowest ground under the footprint; walls go 0.5 m below so no gap shows.
-    const ground = Math.min(...all.map(([x, y]) => terrain.groundAt(x, y)));
-    const base = ground - 0.5;
+    // The ground floor sits on the HIGHEST ground under the footprint, lifted to the footpath
+    // surface, so shopfronts and doors never end up below the footpath. (It used to sit on the
+    // lowest point, which sank the uphill shopfront into a slope.) Walls run down past the lowest
+    // ground so the downhill side still shows no gap.
+    let gMin = Infinity,
+      gMax = -Infinity;
+    for (const [x, y] of all) {
+      const g = terrain.groundAt(x, y);
+      if (g < gMin) gMin = g;
+      if (g > gMax) gMax = g;
+    }
+    const ground = gMax + FOOTPATH_HEIGHT_M;
+    const base = gMin - 0.5;
     const top = ground + f.height;
     // Whole storeys, so the roofline meets a floor line.
     const storeys = Math.max(1, Math.round(f.height / STOREY_M));

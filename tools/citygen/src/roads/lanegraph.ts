@@ -233,6 +233,48 @@ export function buildLaneGraph(net: RoadNetwork, terrain: Terrain, busStops: XY[
   return g;
 }
 
+/**
+ * How connected the drive network is, the way the in-game router sees it (edges joined at shared
+ * nodes, one-way edges traversed only in their legal direction). Floods out from the edge nearest
+ * `start` and reports the share of drivable edges reachable; a low number means broken links
+ * (a bridge deck that doesn't meet its ramp, a junction with no turn made). Pure, tested.
+ */
+export function driveReachability(g: LaneGraph, start: XY = [0, 0]): { reachable: number; total: number; pct: number; unreachableEdges: number[] } {
+  const drivable = g.edges.filter((e) => e.lanesFwd > 0 || e.lanesBwd > 0);
+  if (!drivable.length) return { reachable: 0, total: 0, pct: 1, unreachableEdges: [] };
+  // Adjacency out of each node: an edge can be left in a direction only if it has lanes that way.
+  const out = new Map<number, number[]>();
+  const push = (node: number, edgeIdx: number) => {
+    const a = out.get(node);
+    if (a) a.push(edgeIdx);
+    else out.set(node, [edgeIdx]);
+  };
+  drivable.forEach((e, i) => {
+    if (e.lanesFwd > 0) push(e.from, i);
+    if (e.lanesBwd > 0) push(e.to, i);
+  });
+  // Start from the drivable edge whose midpoint is nearest `start`.
+  let s0 = 0,
+    best = Infinity;
+  drivable.forEach((e, i) => {
+    const m = e.pts[Math.floor(e.pts.length / 2)];
+    const d = (m[0] - start[0]) ** 2 + (m[2] - -start[1]) ** 2;
+    if (d < best) [best, s0] = [d, i];
+  });
+  const seen = new Set<number>([s0]);
+  const stack = [s0];
+  while (stack.length) {
+    const e = drivable[stack.pop()!];
+    // You can leave this edge at whichever ends its lane directions allow.
+    for (const node of [e.lanesFwd > 0 ? e.to : -1, e.lanesBwd > 0 ? e.from : -1]) {
+      if (node < 0) continue;
+      for (const j of out.get(node) ?? []) if (!seen.has(j)) (seen.add(j), stack.push(j));
+    }
+  }
+  const unreachableEdges = drivable.filter((_, i) => !seen.has(i)).map((e) => e.id);
+  return { reachable: seen.size, total: drivable.length, pct: seen.size / drivable.length, unreachableEdges };
+}
+
 /** Distance along a polyline of the point nearest p, which side p is on (+ left), and how far. */
 function project(pts: XY[], p: XY): { along: number; side: number; d: number } {
   let best = { along: 0, side: 0, d: Number.POSITIVE_INFINITY };

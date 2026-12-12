@@ -39,13 +39,14 @@
       "note": "Stretched 500 m south on 11 Dec 2026 to take in Variety Square (OSM node 4952370029, about 700 m south of Zero Mile), leaving it about 300 m from the edge."
     },
     "phase1": {
-      "label": "Phase 1: Sitabuldi, Dharampeth, Futala, Civil Lines, Deekshabhoomi (plan D9)",
+      "label": "Phase 1: Sitabuldi, Dharampeth, Futala, Civil Lines, Deekshabhoomi, Wardha Road to the airport (plan D9 / Phase 2 P2)",
       "bbox": {
-        "south": 21.125,
+        "south": 21.08,
         "west": 79.03,
         "north": 21.17,
-        "east": 79.095
-      }
+        "east": 79.105
+      },
+      "note": "Extended 12 Dec 2026 (Phase 2 P2): south 21.125->21.08 to take in Wardha Road (OSM ways 21.132 down to 21.088) past the Airport Metro station (21.0862); east 79.095->79.105 for Nagpur Junction railway station and Agrasen Square."
     }
   }
 }

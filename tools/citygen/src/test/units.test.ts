@@ -251,3 +251,33 @@ describe("map outlines", () => {
     expect(Math.abs(ringArea(s))).toBeCloseTo(10000, 0);
   });
 });
+
+describe("drive reachability", () => {
+  it("flags edges you can't reach from the start, respecting one-way", async () => {
+    const { driveReachability } = await import("../roads/lanegraph.ts");
+    const edge = (id: number, from: number, to: number, fwd: number, bwd: number, pts: [number, number, number][]) => ({
+      id, way: id, highway: "residential", from, to, pts, length: 10, width: 7, median: 0, laneWidth: 3, lanesFwd: fwd, lanesBwd: bwd, speedKmh: 30, layer: 0,
+    });
+    // 0-1-2 joined (two-way), plus an island edge 3-4 with no connection to them.
+    const g = {
+      version: 1, units: "m", trafficSide: "left", nodes: [], lanes: [], connections: [], exits: [], stops: [], signals: [],
+      edges: [
+        edge(0, 0, 1, 1, 1, [[0, 0, 0], [10, 0, 0]]),
+        edge(1, 1, 2, 1, 1, [[10, 0, 0], [20, 0, 0]]),
+        edge(2, 3, 4, 1, 1, [[500, 0, 500], [510, 0, 500]]),
+      ],
+    } as never;
+    const r = driveReachability(g, [0, 0]);
+    expect(r.total).toBe(3);
+    expect(r.reachable).toBe(2);
+    expect(r.unreachableEdges).toEqual([2]);
+
+    // A one-way edge leaving node 2 can be entered; one only reachable against its direction can't.
+    const g2 = {
+      version: 1, units: "m", trafficSide: "left", nodes: [], lanes: [], connections: [], exits: [], stops: [], signals: [],
+      edges: [edge(0, 0, 1, 1, 1, [[0, 0, 0], [10, 0, 0]]), edge(1, 2, 1, 1, 0, [[20, 0, 0], [10, 0, 0]])],
+    } as never;
+    // edge 1 is one-way 2->1; from the start we reach node 1 but can't go up a one-way into node 2.
+    expect(driveReachability(g2, [0, 0]).reachable).toBe(1);
+  });
+});

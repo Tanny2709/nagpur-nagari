@@ -17,7 +17,7 @@ import { collectShops, SHOP_CATEGORIES } from "./shops.ts";
 import { emitLandcover, emitTerrain, parksAndWater } from "./landcover.ts";
 import { buildMapData } from "./mapdata.ts";
 import { TileSink, tileId } from "./mesh.ts";
-import { buildLaneGraph, type LaneGraph } from "./roads/lanegraph.ts";
+import { buildLaneGraph, driveReachability, type LaneGraph } from "./roads/lanegraph.ts";
 import { buildWalkGraph, type WalkGraph } from "./roads/walkgraph.ts";
 import { emitMarkings } from "./roads/markings.ts";
 import { buildNetwork, isRaised, type RoadNetwork } from "./roads/network.ts";
@@ -58,6 +58,8 @@ export interface Manifest {
   metro?: { url: string; bytes: number; sha256: string };
   /** Water and park outlines for the in-game map (mapdata.ts). */
   map?: { url: string; bytes: number; sha256: string };
+  /** Named shops you can enter: food places and buyable stores (shops.ts). */
+  shops?: { url: string; bytes: number; sha256: string };
   /** OSM's named neighbourhoods (place=suburb, neighbourhood, quarter, locality), for the HUD: game x, z. */
   places?: { name: string; x: number; z: number }[];
   source: { osmDate: string; osmTimestamp?: string; hashes: Record<string, string>; dem: string; demDatumM: number };
@@ -110,6 +112,8 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean; l
   stage("shops");
   const r = area.rect;
   const shopsInArea = shops.filter(({ at: [x, y] }) => x >= r.minX && x <= r.maxX && y >= r.minY && y <= r.maxY);
+  const FOOD_CATS = ["restaurant", "tea-snacks", "sweets-bakery"].map((c) => (SHOP_CATEGORIES as readonly string[]).indexOf(c));
+  const food = shopsInArea.filter((s) => FOOD_CATS.includes(s.cat));
   const { buildings, shopWalls, realShops, roof } = emitBuildings(sink, terrain, footprints, net.edges, shops);
   stage("buildings");
 
@@ -120,6 +124,8 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean; l
     .map((e) => area.proj.toLocal(e.lat!, e.lon!));
   const graph = buildLaneGraph(net, terrain, busStops);
   stage("graph");
+  const reach = driveReachability(graph);
+  console.log(`  drive reachability: ${(reach.pct * 100).toFixed(1)} % of ${reach.total} edges reachable from Zero Mile${reach.pct < 0.9 ? ` — WARNING: ${reach.unreachableEdges.length} edges unreachable (broken links)` : ""}`);
   const metro = buildMetro(raw.osm, area.proj, terrain, area.rect);
   stage("metro");
   const walk = buildWalkGraph(net, terrain, regions.carriageway);
@@ -186,6 +192,8 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean; l
       // Points are about 10 m apart.
       metroTrackKm: Math.round(metro.lines.reduce((n, l) => n + l.tracks.reduce((m, t) => m + t.length / 3, 0), 0) / 10) / 10,
       metroStations: metro.stations.length,
+      driveReachablePct: Math.round(reach.pct * 1000) / 10,
+      foodPlaces: food.length,
     },
     attribution: [
       "Map data © OpenStreetMap contributors (ODbL)",
@@ -233,6 +241,15 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean; l
   manifest.metro = { url: "metro.json", bytes: metroJson.length, sha256: sha(metroJson) };
   const propsJson = JSON.stringify(props);
   manifest.props = { url: "props.json", bytes: propsJson.length, sha256: sha(propsJson) };
+  // Named shops the game can walk you into (food places and buyable stores): flat [x, z, cat,
+  // variant] per shop. The game invents the name from the category and variant (signs.ts).
+  const shopList: number[] = [];
+  for (const s of shopsInArea) {
+    if (s.cat < 0) continue;
+    shopList.push(Math.round(s.at[0] * 10) / 10, Math.round(-s.at[1] * 10) / 10, s.cat, s.variant);
+  }
+  const shopsJson = JSON.stringify({ version: 1, categories: SHOP_CATEGORIES, shops: shopList });
+  manifest.shops = { url: "shops.json", bytes: shopsJson.length, sha256: sha(shopsJson) };
   manifest.stats.triangles = totalTris;
   manifest.stats.tileBytes = totalBytes;
   if (opts.write !== false) {
@@ -241,6 +258,7 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean; l
     writeFileSync(join(outDir, "props.json"), propsJson);
     writeFileSync(join(outDir, "metro.json"), metroJson);
     writeFileSync(join(outDir, "map.json"), mapJson);
+    writeFileSync(join(outDir, "shops.json"), shopsJson);
     writeFileSync(join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2));
   }
   return { net, terrain, regions, graph, walk, sink, footprints, props, metro, manifest };

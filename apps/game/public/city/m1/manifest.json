@@ -20,8 +20,8 @@
       "i": -1,
       "j": -1,
       "url": "tiles/-1_-1.glb",
-      "bytes": 74956,
-      "sha256": "2ad507f00c3d8ab102fdd978ed464e69bc6640e1026315a17d2cb4d3e3a334a6",
+      "bytes": 75008,
+      "sha256": "fc181a291a7c4bee695969aa2d5c9d83355dbd5dd443b4c4c55cfd88ca38f681",
       "triangles": 10112,
       "materials": [
         "asphalt",
@@ -39,8 +39,8 @@
       "i": -1,
       "j": -2,
       "url": "tiles/-1_-2.glb",
-      "bytes": 48380,
-      "sha256": "967f82a53f178bf1db03f7332854234d2c7d24853ee4c15ac969de6f5f6ea51a",
+      "bytes": 48384,
+      "sha256": "513bd61c2eb07f7ef0b510dea99850a547af90ff6a22ed468005f0ee88e00ebc",
       "triangles": 8687,
       "materials": [
         "asphalt",
@@ -53,8 +53,8 @@
       "i": -1,
       "j": -3,
       "url": "tiles/-1_-3.glb",
-      "bytes": 79808,
-      "sha256": "6f945c6f4c52a633c757dec201a49dd4b4b6a3f13f9efffb0d2b79c9cfdb1983",
+      "bytes": 79812,
+      "sha256": "2a63b16aa710df5f715d6e63f630ba6f66c6f25d5432e5b566c193e386ed1222",
       "triangles": 10592,
       "materials": [
         "asphalt",
@@ -74,8 +74,8 @@
       "i": -1,
       "j": -4,
       "url": "tiles/-1_-4.glb",
-      "bytes": 124592,
-      "sha256": "62a1c0b4c9e86ed7abd5f2250fd4ead16e0fba7e9e1b5ddba932575513f393ee",
+      "bytes": 124648,
+      "sha256": "35e51a713bbdce70dbb12fa340413d00ee188ef00c26e8053fad3ab4b9dddf3c",
       "triangles": 14598,
       "materials": [
         "asphalt",
@@ -94,8 +94,8 @@
       "i": -1,
       "j": 0,
       "url": "tiles/-1_0.glb",
-      "bytes": 91172,
-      "sha256": "2de3df27e7a130971042a2b7fba85d03908e6d8e5b3d8deef1dfa4ff2010e7c1",
+      "bytes": 91196,
+      "sha256": "d815311ab4a292f12e3655d7c8c5f47247fc11354082ee0fbe29b4b03bc1aeb0",
       "triangles": 11671,
       "materials": [
         "asphalt",
@@ -113,8 +113,8 @@
       "i": -1,
       "j": 1,
       "url": "tiles/-1_1.glb",
-      "bytes": 92412,
-      "sha256": "c0207d32cfa0d5174ad284d8f396166211e85de9b19a67ed82106d68aeeb3b4e",
+      "bytes": 92400,
+      "sha256": "63d013f14e7523269131ac19b3fe82b528c0c9403b05ae52834516ef7dcdbd9f",
       "triangles": 12765,
       "materials": [
         "asphalt",
@@ -131,8 +131,8 @@
       "i": -2,
       "j": -1,
       "url": "tiles/-2_-1.glb",
-      "bytes": 90728,
-      "sha256": "195def6ea0aafdd35b1cc835a188eb05ba4b4b11521a08769bfafca9bb117fa2",
+      "bytes": 90748,
+      "sha256": "c47cfdc9ed102ead37f78c31ac393da76fb880824557b976c11ebe17ea6ca89f",
       "triangles": 11389,
       "materials": [
         "asphalt",
@@ -150,8 +150,8 @@
       "i": -2,
       "j": -2,
       "url": "tiles/-2_-2.glb",
-      "bytes": 50884,
-      "sha256": "f24ff065c73582bbacc6d8925d24c98eea428357731ce128bfc28c98c31889bc",
+      "bytes": 50892,
+      "sha256": "21ac7eb4f984769bb40636960eb5861d9036771150e2e3ed1f8655c6395c7665",
       "triangles": 8671,
       "materials": [
         "asphalt",
@@ -165,8 +165,8 @@
       "i": -2,
       "j": -3,
       "url": "tiles/-2_-3.glb",
-      "bytes": 73024,
-      "sha256": "754e8626c2136f7c1eafea783b3d7c023ce3a1432faa46db7520a9c923850015",
+      "bytes": 73032,
+      "sha256": "13fe59ef6c60a8c6e97d21baf2c8d36f3fcb8881b30e32830bac60243c26a079",
       "triangles": 10910,
       "materials": [
         "asphalt",
@@ -184,8 +184,8 @@
       "i": -2,
       "j": -4,
       "url": "tiles/-2_-4.glb",
-      "bytes": 51048,
-      "sha256": "9980de50bbefc2170496d1b8b62a455100995df44ed55b42fa687931aa566189",
+      "bytes": 51044,
+      "sha256": "beb3b7146be542dea757ccaa44272a93f3fb0ac0bf5c4630c6fa0d98127da3fc",
       "triangles": 8835,
       "materials": [
         "asphalt",
@@ -203,8 +203,8 @@
       "i": -2,
       "j": 0,
       "url": "tiles/-2_0.glb",
-      "bytes": 81272,
-      "sha256": "8ff2d798eb897ef8590f3f94fe4ec491625b283a6e5660f0aab0961857d7f8b3",
+      "bytes": 81312,
+      "sha256": "d88b2e481407bf236a93e48ca312f508f25a541f7c5ea266b7ab1f0e0fed2dcb",
       "triangles": 10737,
       "materials": [
         "asphalt",
@@ -221,8 +221,8 @@
       "i": -2,
       "j": 1,
       "url": "tiles/-2_1.glb",
-      "bytes": 84104,
-      "sha256": "cbdc56c3231f553294a3d69d66cbcd637a30092e880558168ca1cca1f5dbc781",
+      "bytes": 84112,
+      "sha256": "733afb41e4cf2829f075edab2d41e73bef6877dfb5dee855dda067e305d1afa8",
       "triangles": 11290,
       "materials": [
         "asphalt",
@@ -239,8 +239,8 @@
       "i": 0,
       "j": -1,
       "url": "tiles/0_-1.glb",
-      "bytes": 57488,
-      "sha256": "458ef18b57028184157bfafebc932dace59c0472af42ffe1900db37d21b2a24f",
+      "bytes": 57492,
+      "sha256": "19f7fe36eb695bb0c5a800b092c2b433149d62276e1e1250ab8212c2be39934f",
       "triangles": 9089,
       "materials": [
         "asphalt",
@@ -257,8 +257,8 @@
       "i": 0,
       "j": -2,
       "url": "tiles/0_-2.glb",
-      "bytes": 163020,
-      "sha256": "173c682add4430c34bddf328ead2f8633032c877c38a910b08a30f8f9be06187",
+      "bytes": 163120,
+      "sha256": "4acc9fc9b18cde380169889faca1450d3a6fe63e343c5f5033ac0c1af90bc242",
       "triangles": 16058,
       "materials": [
         "asphalt",
@@ -277,8 +277,8 @@
       "i": 0,
       "j": -3,
       "url": "tiles/0_-3.glb",
-      "bytes": 142572,
-      "sha256": "34d2df736d3fa676e5ed3f99457a473863225ac4c10f9ebdf12ac902f0bd65dc",
+      "bytes": 142588,
+      "sha256": "cf4592285d71a37ba0739aa3a9cd399fd11805c95ecb888fe7239c29d5808ab3",
       "triangles": 15073,
       "materials": [
         "asphalt",
@@ -298,8 +298,8 @@
       "i": 0,
       "j": -4,
       "url": "tiles/0_-4.glb",
-      "bytes": 142108,
-      "sha256": "6e6395ffd59c87b2a2c2f4c277f4533ad15b9db29b21b9e8c4d04a7c34054cc1",
+      "bytes": 142200,
+      "sha256": "1c00099562b738a8f7d7e382574f1cc163d070f653bc017b94b4fb25296a8b33",
       "triangles": 15207,
       "materials": [
         "asphalt",
@@ -320,7 +320,7 @@
       "j": 0,
       "url": "tiles/0_0.glb",
       "bytes": 63016,
-      "sha256": "e86a7e967034c39646c4d9cd7296653b11382610892a233e0525028f9f1dcb8f",
+      "sha256": "84e023d630d013142d499da26debc7bdf94baa30f5550499588011402c9ada97",
       "triangles": 9625,
       "materials": [
         "asphalt",
@@ -338,8 +338,8 @@
       "i": 0,
       "j": 1,
       "url": "tiles/0_1.glb",
-      "bytes": 95700,
-      "sha256": "f68c82a27addaefb00576b40264e3f490a93f928135d7f58e8458963b9eec20b",
+      "bytes": 95708,
+      "sha256": "9168c192b7e815d20546fb1e9c570a8b3ef2646f784b0638fe9c1911f3629c58",
       "triangles": 12514,
       "materials": [
         "asphalt",
@@ -359,8 +359,8 @@
       "i": 1,
       "j": -1,
       "url": "tiles/1_-1.glb",
-      "bytes": 46944,
-      "sha256": "1764d953ab600dcec32e1fc3d04c664bae11a1e819a59a4c96f0e38dfc6f1edb",
+      "bytes": 46972,
+      "sha256": "ca23ca1260e48ecf0ce04d07e51d0ab00da91407d5bc89a3f6e9ccff7a3dc15c",
       "triangles": 8430,
       "materials": [
         "asphalt",
@@ -373,8 +373,8 @@
       "i": 1,
       "j": -2,
       "url": "tiles/1_-2.glb",
-      "bytes": 116956,
-      "sha256": "601a4ef687088d1d365a0681eb0e1a1421d228c642f3c1910e022c85f3b5c654",
+      "bytes": 116992,
+      "sha256": "ba23e51775f9f16d77d98c91dee061003ed94250da0e47f73ddd2c4e8efb9cb1",
       "triangles": 12346,
       "materials": [
         "asphalt",
@@ -391,8 +391,8 @@
       "i": 1,
       "j": -3,
       "url": "tiles/1_-3.glb",
-      "bytes": 131328,
-      "sha256": "25b2434e82ddba8059fa590fe6d5ba491e9f370221af5dfb1dc086baf58f96c8",
+      "bytes": 131320,
+      "sha256": "0e85e65bbb03a8d5362aeeaa0604af1c462c69e1fb4acd9e40f30c03f5ac239f",
       "triangles": 12759,
       "materials": [
         "asphalt",
@@ -408,8 +408,8 @@
       "i": 1,
       "j": -4,
       "url": "tiles/1_-4.glb",
-      "bytes": 122060,
-      "sha256": "e4c2c40bbe5f55476cd82b4e168ea51ab8d8b1acde3aa87d9566357863f09427",
+      "bytes": 122096,
+      "sha256": "aaba91d7b19fccd1758d05708c36502122ea8c437553748a72248b85aaf3db77",
       "triangles": 13399,
       "materials": [
         "asphalt",
@@ -427,7 +427,7 @@
       "j": 0,
       "url": "tiles/1_0.glb",
       "bytes": 49196,
-      "sha256": "de900bf25fa5292ec8b00634eb53f1ab8df26f39fc1121e9674b3f4cc5ec0107",
+      "sha256": "692f844ca28672ac95ffc61f825304714dc0f036bdcdb3375cf80f684c19f565",
       "triangles": 8574,
       "materials": [
         "asphalt",
@@ -441,8 +441,8 @@
       "i": 1,
       "j": 1,
       "url": "tiles/1_1.glb",
-      "bytes": 110356,
-      "sha256": "8df4b5d60801a38f56d21ab98fbce8fa445681d86dbecb9ec9712e42016fa197",
+      "bytes": 110332,
+      "sha256": "d46c4f0333a37c94ac7e631ccd2aed5b70047433b313c5b1883c5f095454bc3d",
       "triangles": 12661,
       "materials": [
         "asphalt",
@@ -531,8 +531,10 @@
     "stairRooms": 392,
     "metroTrackKm": 4.8,
     "metroStations": 3,
+    "driveReachablePct": 94.4,
+    "foodPlaces": 60,
     "triangles": 275992,
-    "tileBytes": 2183124
+    "tileBytes": 2183620
   },
   "attribution": [
     "Map data © OpenStreetMap contributors (ODbL)",
@@ -554,7 +556,12 @@
   },
   "props": {
     "url": "props.json",
-    "bytes": 180019,
-    "sha256": "34e48ba799a9ed6dac86efe9886857f1a59c96289f1f11d5d6629ddf343604c9"
+    "bytes": 179887,
+    "sha256": "5cec655a9b50e82282445a33bbfbeab3b8cbc7907f86eb7d755d887364c27bc8"
+  },
+  "shops": {
+    "url": "shops.json",
+    "bytes": 6502,
+    "sha256": "d748eb0b47639b7014da35abe961b36679faca02f8f1c873b7821f40231ebfbd"
   }
 }
