@@ -115,3 +115,23 @@ describe("street heat (P6)", () => {
     expect(violenceAllowed(-1425, 2387).ok).toBe(false);
   });
 });
+
+import { callKeyForShop, callKeyForStall, vendorCall } from "./vendorLines";
+import { VENDOR_CALLS } from "../world/chatter";
+
+describe("vendor call-outs (P5b)", () => {
+  it("maps stalls and shops to the right Vidarbha-Marathi patter", () => {
+    expect(callKeyForStall(0)).toBe("fruit");
+    expect(callKeyForStall(2)).toBe("panipuri");
+    expect(["chai", "snacks"]).toContain(callKeyForStall(1));
+    expect(callKeyForShop(CAT("restaurant"))).toBe("restaurant");
+    expect(callKeyForShop(CAT("sweets-bakery"))).toBe("sweets");
+    expect(callKeyForShop(CAT("bank"))).toBe("store"); // fallback
+  });
+
+  it("always returns a real line, even for an unknown key", () => {
+    expect(vendorCall("restaurant").text.length).toBeGreaterThan(0);
+    expect(vendorCall("nonsense").text.length).toBeGreaterThan(0);
+    for (const list of Object.values(VENDOR_CALLS)) expect(list.every((p) => p.text && p.gloss)).toBe(true);
+  });
+});

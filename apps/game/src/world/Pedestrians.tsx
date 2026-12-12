@@ -123,7 +123,7 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
     bubbles.update(performance.now() / 1000, dayClock.hour, chatterable, (wi) => {
       if (wi >= sim.walkers.length) return undefined;
       sim.pose(wi, bubblePose);
-      return bubblePose;
+      return { x: bubblePose.x, y: bubblePose.y, z: bubblePose.z, look: sim.walkers[wi].look };
     });
     for (const m of crowd.meshes) {
       m.instanceMatrix.needsUpdate = true;

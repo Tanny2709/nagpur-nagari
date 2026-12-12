@@ -15,6 +15,9 @@ import { foodStalls, MENUS, makeSpots, type Spot, startActivity, useActivity } f
 import { loadShops, nearestShop, type ShopIndex } from "./shopsData";
 import { loadStations, openMetro } from "./metroTrip";
 import type { Station } from "./metroTransport";
+import { makeBubbleSprite, setBubbleText } from "../world/chatter";
+import { speak } from "../world/voices";
+import { callKeyForShop, callKeyForStall, vendorCall } from "./vendorLines";
 import { GullyCricket } from "./GullyCricket";
 import { KiteFlying } from "./KiteFlying";
 
@@ -103,9 +106,14 @@ export function ActivitiesView({ area }: { area: string }) {
   const signs = useMemo(() => Array.from({ length: MAX_SIGNS }, () => sign()), []);
   const heights = useMemo(() => new Map<string, number>(), []);
   const checked = useMemo(() => new Map<string, boolean>(), []);
+  // The vendor/shopkeeper call-out bubble (P5b).
+  const calloutSprite = useMemo(() => makeBubbleSprite(), []);
+  const callout = useRef<{ id?: string; until: number }>({ until: 0 });
   const ctx = useRapier();
 
   useFrame((_, dt) => {
+    // The vendor call-out bubble fades after a few seconds.
+    if (calloutSprite.visible && performance.now() / 1000 > callout.current.until) calloutSprite.visible = false;
     // Signs over the nearest spots.
     const { x, z } = playerPose;
     const near = spots
@@ -137,14 +145,14 @@ export function ActivitiesView({ area }: { area: string }) {
       if (st.near) useActivity.setState({ near: undefined });
       return;
     }
-    let found: { id: string; label: string; start: () => void; d: number } | undefined;
+    let found: { id: string; label: string; start: () => void; d: number; vendor?: { x: number; z: number; key: string } } | undefined;
     const { grid, list } = stalls.current;
     for (let i = Math.floor(x / 50) - 1; i <= Math.floor(x / 50) + 1; i++)
       for (let j = Math.floor(z / 50) - 1; j <= Math.floor(z / 50) + 1; j++)
         for (const k of grid.get(`${i},${j}`) ?? []) {
           const d = Math.hypot(list[k] - x, list[k + 1] - z);
           const kind = list[k + 3];
-          if (d < STALL_REACH_M && (!found || d < found.d)) found = { id: `stall:${k}`, label: `buy food at the ${MENUS[kind].name}`, start: () => startActivity({ kind: "food", stall: kind }), d };
+          if (d < STALL_REACH_M && (!found || d < found.d)) found = { id: `stall:${k}`, label: `buy food at the ${MENUS[kind].name}`, start: () => startActivity({ kind: "food", stall: kind }), d, vendor: { x: list[k], z: list[k + 1], key: callKeyForStall(kind) } };
         }
     for (const n of near) {
       if (n.d > SPOT_REACH_M || (found && found.d < n.d) || !checked.get(n.s.id)) continue;
@@ -155,12 +163,25 @@ export function ActivitiesView({ area }: { area: string }) {
     const shop = nearestShop(shops.current, x, z, found?.d ?? SHOP_REACH_M);
     if (shop && (!found || Math.hypot(shop.x - x, shop.z - z) < found.d)) {
       const d = Math.hypot(shop.x - x, shop.z - z);
-      found = { id: `shop:${Math.round(shop.x)},${Math.round(shop.z)}`, label: shop.food ? `eat at ${shop.name}` : `shop at ${shop.name}`, start: () => startActivity({ kind: "shop", shop }), d };
+      found = { id: `shop:${Math.round(shop.x)},${Math.round(shop.z)}`, label: shop.food ? `eat at ${shop.name}` : `shop at ${shop.name}`, start: () => startActivity({ kind: "shop", shop }), d, vendor: { x: shop.x, z: shop.z, key: callKeyForShop(shop.cat) } };
     }
     // A Metro station: E opens the ticket window.
     for (const s of stations.current) {
       const d = Math.hypot(s.x - x, s.z - z);
       if (d < STATION_REACH_M && (!found || d < found.d)) found = { id: `metro:${s.name}`, label: `take the Metro from ${s.name}`, start: () => openMetro(s), d };
+    }
+    // A vendor/shopkeeper calls you over (P5b): a Vidarbha-Marathi line and a voice, once per approach.
+    if (found?.vendor && found.id !== callout.current.id) {
+      callout.current.id = found.id;
+      const line = vendorCall(found.vendor.key);
+      const y = groundAt(ctx, found.vendor.x, found.vendor.z) ?? playerPose.y;
+      setBubbleText(calloutSprite, line.text);
+      calloutSprite.position.set(found.vendor.x, y + 2.7, found.vendor.z);
+      calloutSprite.visible = true;
+      callout.current.until = performance.now() / 1000 + 3.5;
+      speak(found.vendor.x, y + 1.7, found.vendor.z, Math.random() < 0.5 ? "man" : "woman", 3 + Math.floor(Math.random() * 2));
+    } else if (!found?.vendor) {
+      callout.current.id = undefined;
     }
     if (found?.id !== st.near?.id) useActivity.setState({ near: found && { id: found.id, label: found.label, start: found.start } });
   });
@@ -170,6 +191,7 @@ export function ActivitiesView({ area }: { area: string }) {
       {signs.map((s, i) => (
         <primitive key={i} object={s} />
       ))}
+      <primitive object={calloutSprite} />
       {running?.kind === "cricket" && <GullyCricket spot={running.spot} />}
       {running?.kind === "kite" && <KiteFlying spot={running.spot} />}
     </>
