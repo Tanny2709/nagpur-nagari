@@ -56,6 +56,45 @@ export const VOICE_LINES: VoiceLine[] = [
   { id: "smart-8", cat: "smart", text: "गल्ली क्रिकेट खेळलं का कधी? मजा येते राव!", gloss: "Ever played gully cricket? It's fun!", voice: "man" },
 ];
 
+// Station names in Devanagari for the on-train announcements (metro2 MT3). TODO-VERIFY: these are
+// best-effort transliterations; a Nagpur/Marathi speaker should confirm them and the real wording.
+export const STATION_MARATHI: Record<string, string> = {
+  "Agrasen Square": "अग्रसेन चौक",
+  Airport: "विमानतळ",
+  "Ajni Square": "अजनी चौक",
+  "Ambazari Lake": "अंबाझरी तलाव",
+  "Chhatrapati Square": "छत्रपती चौक",
+  "Congress Nagar": "काँग्रेस नगर",
+  "Cotton Market": "कॉटन मार्केट",
+  "Dosar Vaisya Square": "दोसर वैश्य चौक",
+  "Gaddi Godam Square": "गड्डीगोदाम चौक",
+  "Institute of Engineers": "इन्स्टिट्यूट ऑफ इंजिनिअर्स",
+  "Jaiprakash Nagar": "जयप्रकाश नगर",
+  "Jhasi Rani Square": "झाशी राणी चौक",
+  "Kadvi Square": "कडबी चौक",
+  "Kasturchand Park": "कस्तुरचंद पार्क",
+  "LAD College": "एल ए डी कॉलेज",
+  "Nagpur Railway Station": "नागपूर रेल्वे स्थानक",
+  "Rachna Ring Road": "रचना रिंग रोड",
+  "Rahate Colony": "रहाटे कॉलनी",
+  "Shankar Nagar Square": "शंकर नगर चौक",
+  Sitabuldi: "सिताबर्डी",
+  "Subhash Nagar": "सुभाष नगर",
+  "Ujjwal Nagar": "उज्ज्वल नगर",
+  "Zero Mile": "झिरो माईल",
+};
+
+export const slug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+/** The clip id for a station's "next station" announcement. */
+export const announceId = (name: string) => "ann-" + slug(name);
+
+// Fold the announcements into the line set so the render script makes a clip for each.
+for (const [name, mr] of Object.entries(STATION_MARATHI)) VOICE_LINES.push({ id: announceId(name), cat: "announce", text: `पुढील स्थानक, ${mr}.`, gloss: `Next station, ${name}.`, voice: "woman" });
+
 const byCat = new Map<string, VoiceLine[]>();
 for (const l of VOICE_LINES) (byCat.get(l.cat) ?? byCat.set(l.cat, []).get(l.cat)!).push(l);
 

@@ -120,6 +120,98 @@
     "smart-8": {
       "text": "गल्ली क्रिकेट खेळलं का कधी? मजा येते राव!",
       "voice": "man"
+    },
+    "ann-agrasen-square": {
+      "text": "पुढील स्थानक, अग्रसेन चौक.",
+      "voice": "woman"
+    },
+    "ann-airport": {
+      "text": "पुढील स्थानक, विमानतळ.",
+      "voice": "woman"
+    },
+    "ann-ajni-square": {
+      "text": "पुढील स्थानक, अजनी चौक.",
+      "voice": "woman"
+    },
+    "ann-ambazari-lake": {
+      "text": "पुढील स्थानक, अंबाझरी तलाव.",
+      "voice": "woman"
+    },
+    "ann-chhatrapati-square": {
+      "text": "पुढील स्थानक, छत्रपती चौक.",
+      "voice": "woman"
+    },
+    "ann-congress-nagar": {
+      "text": "पुढील स्थानक, काँग्रेस नगर.",
+      "voice": "woman"
+    },
+    "ann-cotton-market": {
+      "text": "पुढील स्थानक, कॉटन मार्केट.",
+      "voice": "woman"
+    },
+    "ann-dosar-vaisya-square": {
+      "text": "पुढील स्थानक, दोसर वैश्य चौक.",
+      "voice": "woman"
+    },
+    "ann-gaddi-godam-square": {
+      "text": "पुढील स्थानक, गड्डीगोदाम चौक.",
+      "voice": "woman"
+    },
+    "ann-institute-of-engineers": {
+      "text": "पुढील स्थानक, इन्स्टिट्यूट ऑफ इंजिनिअर्स.",
+      "voice": "woman"
+    },
+    "ann-jaiprakash-nagar": {
+      "text": "पुढील स्थानक, जयप्रकाश नगर.",
+      "voice": "woman"
+    },
+    "ann-jhasi-rani-square": {
+      "text": "पुढील स्थानक, झाशी राणी चौक.",
+      "voice": "woman"
+    },
+    "ann-kadvi-square": {
+      "text": "पुढील स्थानक, कडबी चौक.",
+      "voice": "woman"
+    },
+    "ann-kasturchand-park": {
+      "text": "पुढील स्थानक, कस्तुरचंद पार्क.",
+      "voice": "woman"
+    },
+    "ann-lad-college": {
+      "text": "पुढील स्थानक, एल ए डी कॉलेज.",
+      "voice": "woman"
+    },
+    "ann-nagpur-railway-station": {
+      "text": "पुढील स्थानक, नागपूर रेल्वे स्थानक.",
+      "voice": "woman"
+    },
+    "ann-rachna-ring-road": {
+      "text": "पुढील स्थानक, रचना रिंग रोड.",
+      "voice": "woman"
+    },
+    "ann-rahate-colony": {
+      "text": "पुढील स्थानक, रहाटे कॉलनी.",
+      "voice": "woman"
+    },
+    "ann-shankar-nagar-square": {
+      "text": "पुढील स्थानक, शंकर नगर चौक.",
+      "voice": "woman"
+    },
+    "ann-sitabuldi": {
+      "text": "पुढील स्थानक, सिताबर्डी.",
+      "voice": "woman"
+    },
+    "ann-subhash-nagar": {
+      "text": "पुढील स्थानक, सुभाष नगर.",
+      "voice": "woman"
+    },
+    "ann-ujjwal-nagar": {
+      "text": "पुढील स्थानक, उज्ज्वल नगर.",
+      "voice": "woman"
+    },
+    "ann-zero-mile": {
+      "text": "पुढील स्थानक, झिरो माईल.",
+      "voice": "woman"
     }
   }
 }

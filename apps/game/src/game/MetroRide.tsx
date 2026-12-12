@@ -1,32 +1,78 @@
-// Runs the Metro train during a ride (Phase 2): the train moves along the track, stopping at every
-// station in between, and we move the PLAYER along under it too so the city streams in around you
-// (otherwise the camera would fly over ungenerated, grey tiles). The camera rides up on the deck
-// so you see Nagpur go by. Esc or Skip ends it (metroView), dropping you at the destination.
+// Runs the Metro train during a ride (metro2 MT3). The train (3 coaches) runs the track stopping at
+// every station; the player is carried along under it so the city streams in. The camera auto-cycles
+// three views — forward down the line, an external shot of the train running through the city, and a
+// window view from inside a coach — and a Marathi announcement plays ~2.5 s before each stop.
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useMemo } from "react";
-import { Vector3 } from "three";
+import { useEffect, useMemo, useRef } from "react";
+import { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { playerPose, teleportPlayer } from "../player/LocalPlayer";
+import { playLine } from "../world/voiceClips";
+import { announceId, STATION_MARATHI, type VoiceLine } from "../world/voiceLines";
 import { pointAt } from "./metroTransport";
-import { arrive, DWELL_S, RIDE_SPEED, useMetro } from "./metroTrip";
+import { arrive, DWELL_S, RIDE_SPEED, useAnnounce, useMetro } from "./metroTrip";
+
+const COACH_M = 22;
+const COACHES = 3;
+/** Announce the next stop this far ahead (~2.5 s at ride speed). */
+const ANNOUNCE_LEAD_M = RIDE_SPEED * 2.6;
+/** Seconds each camera view is held before switching. */
+const VIEW_S = 9;
+
+function coachMesh(colour: Color) {
+  const body = mergeGeometries([
+    new BoxGeometry(2.9, 3.0, COACH_M).translate(0, 1.7, 0),
+    new BoxGeometry(2.95, 1.0, COACH_M - 1).translate(0, 2.25, 0), // window band (dark)
+    new BoxGeometry(2.6, 0.5, COACH_M - 2).translate(0, 0.25, 0), // skirt
+  ])!;
+  const g = new Group();
+  const m = new Mesh(body, new MeshStandardMaterial({ color: "#eceff1", roughness: 0.6, metalness: 0.1 }));
+  const win = new Mesh(new BoxGeometry(2.97, 0.9, COACH_M - 1.2).translate(0, 2.25, 0), new MeshStandardMaterial({ color: "#22303a", roughness: 0.3, metalness: 0.4 }));
+  const stripe = new Mesh(new BoxGeometry(2.98, 0.35, COACH_M - 0.4).translate(0, 1.3, 0), new MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: 0.25 }));
+  g.add(m, win, stripe);
+  return g;
+}
 
 export function MetroRide() {
   const ride = useMetro((s) => s.ride);
   const camera = useThree((s) => s.camera);
-  const here = useMemo(() => new Vector3(), []);
-  const ahead = useMemo(() => new Vector3(), []);
+  const colour = useMemo(() => new Color(ride?.from.lines.some((l) => /aqua/i.test(l)) ? "#1fb3c4" : "#f07f1b"), [ride]);
+  const train = useMemo(() => {
+    const g = new Group();
+    const coaches = Array.from({ length: COACHES }, () => {
+      const c = coachMesh(colour);
+      g.add(c);
+      return c;
+    });
+    g.visible = false;
+    return { g, coaches };
+  }, [colour]);
+
+  const st = useRef({ view: 0, viewUntil: 0, announced: new Set<number>(), nextStopSeen: -1 });
+  const tmp = useMemo(() => ({ a: new Vector3(), b: new Vector3(), side: new Vector3(), up: new Vector3(0, 1, 0) }), []);
+
+  useEffect(() => {
+    return () => {
+      playerPose.externalCamera = false;
+      train.g.visible = false;
+    };
+  }, [train]);
 
   useFrame((_, dt) => {
     if (!ride) {
       playerPose.externalCamera = false;
+      train.g.visible = false;
       return;
     }
     playerPose.externalCamera = true;
+    train.g.visible = true;
     const nowS = performance.now() / 1000;
+
+    // Advance along the track, dwelling at each stop.
     const dwelling = nowS < ride.dwellUntil;
     if (!dwelling) {
       let next = ride.along + RIDE_SPEED * Math.min(dt, 0.05);
-      // Pull into the next station and dwell there.
       const stop = ride.stops[ride.nextStop];
       if (stop && next >= stop.along) {
         next = stop.along;
@@ -36,22 +82,68 @@ export function MetroRide() {
       }
       ride.along = next;
     }
-    const s = ride.along;
-    const [x, y, z] = pointAt(ride.path, ride.cum, s);
-    here.set(x, y, z);
-    const [ax, ay, az] = pointAt(ride.path, ride.cum, Math.min(ride.total, s + 8));
-    ahead.set(ax, ay, az);
-    // Move the player (on foot, frozen) to the street under the train, so tiles stream in here.
-    teleportPlayer(x, z);
-    // Camera: up on the deck, a little behind, looking ahead down the line — you see the city.
-    const back = new Vector3(x - ax, 0, z - az).normalize();
-    camera.position.set(x + back.x * 6, y + 3.2, z + back.z * 6);
-    camera.lookAt(ahead.x, ahead.y + 1.5, ahead.z);
+
+    // Announce the next stop a little before we reach it.
+    const upcoming = ride.stops[ride.nextStop];
+    if (upcoming && !st.current.announced.has(ride.nextStop) && upcoming.along - ride.along < ANNOUNCE_LEAD_M) {
+      st.current.announced.add(ride.nextStop);
+      const p = pointAt(ride.path, ride.cum, ride.along);
+      playLine(annLine(upcoming.name), p[0], p[1] + 2, p[2], true);
+      useAnnounce.setState({ text: `पुढील स्थानक: ${STATION_MARATHI[upcoming.name] ?? upcoming.name}`, sub: `Next station: ${upcoming.name}`, until: nowS + 4 });
+    }
+
+    // Place the 3 coaches back from the lead point, each turned along the track.
+    const lead = ride.along;
+    train.coaches.forEach((c, i) => {
+      const s = Math.max(0, lead - i * (COACH_M + 1));
+      const [x, y, z] = pointAt(ride.path, ride.cum, s);
+      const [bx, , bz] = pointAt(ride.path, ride.cum, Math.max(0, s - 4));
+      c.position.set(x, y, z);
+      c.rotation.y = Math.atan2(x - bx, z - bz);
+    });
+
+    // Move the player under the train so the city streams in here.
+    const [px, , pz] = pointAt(ride.path, ride.cum, lead);
+    teleportPlayer(px, pz);
+
+    // Camera: cycle the three views; show the external view when pulling into a station.
+    const nearStop = dwelling || (upcoming && upcoming.along - ride.along < 40);
+    if (nowS > st.current.viewUntil) {
+      st.current.view = (st.current.view + 1) % 3;
+      st.current.viewUntil = nowS + VIEW_S;
+    }
+    const mid = pointAt(ride.path, ride.cum, Math.max(0, lead - COACH_M));
+    const ahead = pointAt(ride.path, ride.cum, Math.min(ride.total, lead + 8));
+    tmp.a.set(mid[0], mid[1], mid[2]);
+    tmp.b.set(ahead[0], ahead[1], ahead[2]);
+    tmp.side.subVectors(tmp.b, tmp.a).setY(0).normalize().cross(tmp.up); // perpendicular, flat
+    const view = nearStop ? 1 : st.current.view;
+    if (view === 1) {
+      // External: off to the side and above, looking at the train.
+      camera.position.set(tmp.a.x + tmp.side.x * 26, tmp.a.y + 11, tmp.a.z + tmp.side.z * 26);
+      camera.lookAt(tmp.a.x, tmp.a.y + 1.5, tmp.a.z);
+    } else if (view === 2) {
+      // Window: by the lead coach, looking out of the side.
+      const [lx, ly, lz] = pointAt(ride.path, ride.cum, lead);
+      camera.position.set(lx + tmp.side.x * 1.2, ly + 2.4, lz + tmp.side.z * 1.2);
+      camera.lookAt(lx + tmp.side.x * 30, ly + 1.0, lz + tmp.side.z * 30);
+    } else {
+      // Forward: behind the lead coach, down the line.
+      const back = tmp.b.clone().sub(tmp.a).setY(0).normalize();
+      const [lx, ly, lz] = pointAt(ride.path, ride.cum, lead);
+      camera.position.set(lx - back.x * 10, ly + 4.5, lz - back.z * 10);
+      camera.lookAt(ahead[0], ahead[1] + 1.5, ahead[2]);
+    }
+
     if (ride.along >= ride.total - 0.5) {
       playerPose.externalCamera = false;
       arrive(ride.to);
-    }
-    else useMetro.setState({ ride: { ...ride } });
+    } else useMetro.setState({ ride: { ...ride } });
   });
-  return null;
+
+  return <primitive object={train.g} />;
+}
+
+function annLine(name: string): VoiceLine {
+  return { id: announceId(name), cat: "announce", text: `पुढील स्थानक, ${STATION_MARATHI[name] ?? name}.`, gloss: `Next station, ${name}`, voice: "woman" };
 }

@@ -34,6 +34,9 @@ export const useMetro = create<{
   ride?: Ride;
 }>(() => ({}));
 
+/** The on-train announcement showing now (metro2 MT3): the Marathi line and an English sub. */
+export const useAnnounce = create<{ text?: string; sub?: string; until: number }>(() => ({ until: 0 }));
+
 let stationsByArea = new Map<string, Promise<Station[]>>();
 /** The stations and the raw metro file, kept so a ride can work out its stops. */
 const metroByArea = new Map<string, Promise<{ stations: Station[]; file: Parameters<typeof ridePath>[0] }>>();

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { playerPose } from "../player/LocalPlayer";
 import { useGame } from "../store";
 import { onUiAction } from "../input";
-import { arrive, closeMetro, loadStations, travel, useMetro } from "../game/metroTrip";
+import { arrive, closeMetro, loadStations, travel, useAnnounce, useMetro } from "../game/metroTrip";
 import { dist2d, fareFor, type Station } from "../game/metroTransport";
 import { formatDistance } from "../map/gps";
 
@@ -36,6 +36,7 @@ export function MetroView() {
   if (ride) {
     return (
       <div className="metro-ride" data-testid="metro-ride">
+        <Announcement />
         <div className="metro-ride-bar">
           <strong>Metro</strong> · {ride.from.name} → {ride.to.name}
           <div className="metro-progress">
@@ -95,6 +96,22 @@ export function MetroView() {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+function Announcement() {
+  const a = useAnnounce();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 300);
+    return () => clearInterval(id);
+  }, []);
+  if (!a.text || performance.now() / 1000 > a.until) return null;
+  return (
+    <div className="metro-announce" data-testid="metro-announce">
+      <span className="mr">{a.text}</span>
+      <span className="en">{a.sub}</span>
     </div>
   );
 }
