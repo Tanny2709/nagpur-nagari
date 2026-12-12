@@ -6,11 +6,12 @@ the airport, hundreds of real food places and shops you can walk into, people wh
 Nagpur, the Metro as real transport, and street interactions. This plan turns your brief into
 milestones we can build and review one at a time.
 
-> Status: **approved direction (12 Dec 2026).** Your three decisions are folded in below:
-> street interactions are **non-lethal with guardrails**, the Metro supports **both riding and
-> fast-travel**, and the area extends the **full corridor to the airport and railway station**.
-> Nothing below is built yet; the driving-smoothness, kerb and edge fixes from the last session are
-> already on `main` (commit `51cc474`). We still stop for your review after each milestone.
+> Status: **built (12 Dec 2026), in review.** All milestones P1–P8 are implemented and on `main`,
+> plus a P5b round (voices + Vidarbha shopkeeper call-outs) and a visible Metro entrance you asked
+> for. Street interactions are non-lethal with guardrails; the Metro supports both riding and
+> fast-travel; the area runs the full corridor to the airport and railway station. Still open:
+> the TODO-VERIFY items (fares, food menus, the Marathi phrase list), deeper building LOD and
+> driving-feel tuning on the big area, and real-device perf numbers.
 
 ## What you asked for → where it lives
 
