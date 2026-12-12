@@ -6,9 +6,11 @@ the airport, hundreds of real food places and shops you can walk into, people wh
 Nagpur, the Metro as real transport, and street interactions. This plan turns your brief into
 milestones we can build and review one at a time.
 
-> Status: **draft for your review.** One decision reverses an original rule (street fighting and
-> taking vehicles — see “Decisions needed”). Nothing below is built yet; the driving-smoothness,
-> kerb and edge fixes from the last session are already on `main` (commit `51cc474`).
+> Status: **approved direction (12 Dec 2026).** Your three decisions are folded in below:
+> street interactions are **non-lethal with guardrails**, the Metro supports **both riding and
+> fast-travel**, and the area extends the **full corridor to the airport and railway station**.
+> Nothing below is built yet; the driving-smoothness, kerb and edge fixes from the last session are
+> already on `main` (commit `51cc474`). We still stop for your review after each milestone.
 
 ## What you asked for → where it lives
 
@@ -83,9 +85,10 @@ Grow Phase 1 south down Wardha Road past the airport and east to the railway sta
   ~75 tiles ever loaded) and, if needed, lower building detail far from the player.
 - Landmarks to verify in the new area (TODO-VERIFY against OSM, don’t invent): Dr. Babasaheb
   Ambedkar International Airport, Khapri/Airport Metro stations, Ajni, the railway station.
-- **Decision:** the full corridor is big for a phone. Option A: build it all and lean on streaming/LOD.
-  Option B: extend only to the airport along Wardha Road (a narrower corridor) to protect phone
-  performance. (See “Decisions needed”.)
+- **Decided: the full corridor** — Wardha Road south to the airport *and* east to the railway
+  station. It’s big for a phone, so this leans hard on P1’s streaming/perf work and on reducing
+  building detail far from the player (distant LOD); if a phone still can’t hold 30 fps, the
+  Auto-quality governor steps it down, and we can cap the far draw distance on Low.
 
 **Review gate:** drive Zero Mile → airport with no break, budgets and fps still met, `docs/perf-report.md`
 re-run.
@@ -98,11 +101,11 @@ Make the Metro something you use, and make stations/roads easy to reach.
   your coin balance; fare by distance/zones, TODO-VERIFY Nagpur Metro fare bands — otherwise an
   invented simple fare).
 - **Travel to any station** on the network we have (Orange + Aqua lines, ~30+ stations incl. Airport,
-  Khapri, Sitabuldi interchange, Kasturchand Park). Two options, your call:
-  - **Ride it:** board the timetabled train we already run, sit through the trip (with a skip/fast
-    option), step off at your stop.
-  - **Fast-travel:** pick a destination station, pay, and arrive (a loading hop). Simpler, kinder to
-    phones, less “real”.
+  Khapri, Sitabuldi interchange, Kasturchand Park). **Decided: both ways** —
+  - **Ride it:** board the timetabled train we already run, sit through the trip (camera in the
+    coach), step off at your stop — with a **skip** button that fast-forwards to arrival.
+  - **Fast-travel:** or just pick a destination on the fare screen, pay, and a quick loading hop
+    puts you there. Kinder to phones and quicker when you don’t want the ride.
 - **Accessibility:** ensure every station has a walkable path from the street and a nearby place to
   park; make stations show on the minimap/phone and as GPS destinations (most already do).
 
@@ -141,18 +144,17 @@ places.
 ## P6 — Street interactions (needs your decision — see below)
 
 You asked for GTA-style **fighting people** and **snatching vehicles**. This reverses the original
-brief (“no guns, no combat, no crime missions”), so I want your explicit sign-off on scope and tone
-before building it. Assuming you confirm, the plan is:
+brief (“no guns, no combat, no crime missions”). **Decided: non-lethal with guardrails.**
 
 - **Melee:** a punch/push/kick so you can knock NPCs down; they stumble, get up, run off, or react.
-  **Recommended tone:** non-lethal, cartoonish, no blood, generic NPCs only, and **disabled near
-  places of worship** and around children. No weapons unless you ask.
-- **Carjacking:** walk up to an occupied moving/stopped vehicle, pull the driver out, drive off. The
-  ex-driver reacts (runs, flags another). Reuse the existing drive system.
-- **Consequences (optional):** a light “heat”/police response so it isn’t consequence-free — police
-  NPCs or autos chase, you lose some coins if caught. Keeps it a game, not a nasty simulator.
-- This changes the game’s rating and the README’s “no combat/crime” line; we’ll update both and keep
-  it tasteful in a real city.
+  **Non-lethal, cartoonish, no blood, no weapons, generic NPCs only.** **Disabled near places of
+  worship** and around children.
+- **Carjacking:** walk up to an occupied stopped/slow vehicle, pull the driver out, drive off. The
+  ex-driver reacts (stumbles clear, runs, flags another). Reuses the existing drive system.
+- **Consequences:** a light “heat”/police response so it isn’t consequence-free — police NPCs or
+  autos give chase, you lose some coins if caught. Keeps it a game, not a nasty simulator.
+- This changes the game’s rating and the README’s “no combat/crime” line; we update both and keep it
+  tasteful in a real city.
 
 **Review gate:** you approve the tone; you can shove an NPC and take a car, with the agreed limits.
 
@@ -182,15 +184,12 @@ Make it look and feel more real, within the low-poly/static-CDN budget:
 
 ---
 
-## Decisions needed before I start
+## Decisions made (12 Dec 2026)
 
-1. **Street fighting & taking vehicles (P6).** This reverses the “no combat/crime” rule. Confirm you
-   want it, and the tone: full GTA-style, or non-lethal/cartoonish with guardrails (my
-   recommendation), or hold it for last / drop it.
-2. **Metro (P3):** actually ride the train (realistic, slower) or fast-travel between stations
-   (simpler, phone-friendly)?
-3. **Area size (P2):** the whole Wardha Road corridor to the airport (big, needs care for phones), or
-   a narrower corridor just along Wardha Road to the airport?
+1. **Street interactions (P6):** **non-lethal with guardrails** — melee that knocks NPCs down,
+   carjacking by pulling drivers out, light police heat; no weapons/blood, off near places of worship.
+2. **Metro (P3):** **both** — ride the train (with a skip) *and* fast-travel between stations.
+3. **Area (P2):** **full corridor** — Wardha Road to the airport and east to the railway station.
 
 ## Risks
 
