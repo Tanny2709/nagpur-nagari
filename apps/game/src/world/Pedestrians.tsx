@@ -9,6 +9,9 @@ import { playerPose } from "../player/LocalPlayer";
 import { LOWERS, PEOPLE_MODELS, peopleMaterial, TOPS } from "./peopleModels";
 import { BUSY_M, street } from "./streetState";
 import { cityFile } from "./cityData";
+import { Bubbles, CHATTER_RANGE_M } from "./chatter";
+import { dayClock } from "./sky";
+import { DEBUG_AT_START } from "../debug";
 import { type WalkObserver, WalkSim, PEOPLE_DRAW_M, PEOPLE_FADE_M } from "./walkSim";
 
 export function Pedestrians({ area, count }: { area: string; count: number }) {
@@ -18,6 +21,11 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
   const pose = useMemo(() => ({ x: 0, y: 0, z: 0, heading: 0 }), []);
   const obs = useMemo<WalkObserver>(() => ({ x: 0, z: 0, fx: 0, fz: -1 }), []);
   const forward = useMemo(() => new Vector3(), []);
+  // Street chatter (P5): a few speech bubbles that hop between nearby people.
+  const bubbles = useMemo(() => new Bubbles(4), []);
+  const bubblePose = useMemo(() => ({ x: 0, y: 0, z: 0, heading: 0 }), []);
+  const chatterable = useMemo<number[]>(() => [], []);
+  useEffect(() => () => bubbles.dispose(), [bubbles]);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,11 +97,13 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
     sim.step(Math.min(dt, 0.1), obs, street.traffic);
     sim.crossingNow(street.blockers);
     let busy = 0;
+    chatterable.length = 0;
     for (let i = 0; i < sim.walkers.length; i++) {
       const w = sim.walkers[i];
       sim.pose(i, pose);
       // Fade out (shrink) towards the draw distance, so no one pops in or out.
       const d = Math.hypot(pose.x - camera.position.x, pose.z - camera.position.z);
+      if (d < CHATTER_RANGE_M && w.moving && chatterable.length < 24) chatterable.push(i);
       busy += Math.max(0, 1 - d / BUSY_M);
       const s = crowd.scale[i] * Math.max(1e-4, Math.min(1, (PEOPLE_DRAW_M - d) / PEOPLE_FADE_M));
       dummy.position.set(pose.x, pose.y, pose.z);
@@ -107,6 +117,12 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
       walk.setXY(index, w.phase, w.moving ? 1 : 0);
     }
     street.busy.people = busy;
+    if (DEBUG_AT_START) (window as unknown as { nagariWalkers: () => { n: number; near: number; bubbles: number } }).nagariWalkers = () => ({ n: sim.walkers.length, near: chatterable.length, bubbles: bubbles.group.children.filter((c) => c.visible).length });
+    bubbles.update(performance.now() / 1000, dayClock.hour, chatterable, (wi) => {
+      if (wi >= sim.walkers.length) return undefined;
+      sim.pose(wi, bubblePose);
+      return bubblePose;
+    });
     for (const m of crowd.meshes) {
       m.instanceMatrix.needsUpdate = true;
       m.geometry.getAttribute("aWalk").needsUpdate = true;
@@ -119,6 +135,7 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
       {crowd.meshes.map((m) => (
         <primitive key={m.uuid} object={m} />
       ))}
+      <primitive object={bubbles.group} />
     </>
   );
 }
