@@ -36,3 +36,51 @@ describe("shops (P4)", () => {
     expect(shopMenu(CAT("bank")).length).toBeGreaterThan(0); // general store fallback
   });
 });
+
+import { fareFor, pathLength, ridePath, sharedLine, stationsOf } from "./metroTransport";
+
+describe("metro transport (P3)", () => {
+  const metro = {
+    lines: [
+      { name: "Orange", colour: "#f07f1b", tracks: [[0, 6, 0, 0, 6, 100, 0, 6, 200, 0, 6, 300], [0, 6, 300, 0, 6, 0]] },
+      { name: "Aqua", colour: "#1fb3c4", tracks: [[-100, 6, 150, 0, 6, 150, 100, 6, 150], []] },
+    ],
+    stations: [
+      { name: "North", line: "Orange", x: 0, y: 6, z: 0, heading: 0 },
+      { name: "Centre", line: "Orange", x: 0, y: 6, z: 150, heading: 0 },
+      { name: "Centre", line: "Aqua", x: 2, y: 6, z: 150, heading: 0 }, // interchange
+      { name: "South", line: "Orange", x: 0, y: 6, z: 300, heading: 0 },
+      { name: "East", line: "Aqua", x: 100, y: 6, z: 150, heading: 0 },
+    ],
+  } as never;
+
+  it("makes one station per name and marks interchanges", () => {
+    const sts = stationsOf(metro);
+    expect(sts.map((s) => s.name)).toEqual(["Centre", "East", "North", "South"]);
+    const centre = sts.find((s) => s.name === "Centre")!;
+    expect(centre.lines.sort()).toEqual(["Aqua", "Orange"]);
+  });
+
+  it("charges a base fare plus distance, both ways the same", () => {
+    const sts = stationsOf(metro);
+    const north = sts.find((s) => s.name === "North")!;
+    const south = sts.find((s) => s.name === "South")!;
+    expect(fareFor(north, south)).toBe(fareFor(south, north));
+    expect(fareFor(north, south)).toBeGreaterThanOrEqual(10);
+    expect(fareFor(north, sts.find((s) => s.name === "Centre")!)).toBeLessThanOrEqual(fareFor(north, south));
+  });
+
+  it("rides along a shared line's track, and glides direct otherwise", () => {
+    const sts = stationsOf(metro);
+    const north = sts.find((s) => s.name === "North")!;
+    const south = sts.find((s) => s.name === "South")!;
+    expect(sharedLine(north, south)).toBe("Orange");
+    const path = ridePath(metro, north, south);
+    expect(path.length).toBeGreaterThan(2); // follows the track through Centre
+    expect(pathLength(path)).toBeCloseTo(300, 0);
+    // East (Aqua only) and North (Orange only) share no line: a direct 2-point glide.
+    const east = sts.find((s) => s.name === "East")!;
+    expect(sharedLine(north, east)).toBeUndefined();
+    expect(ridePath(metro, north, east).length).toBe(2);
+  });
+});

@@ -1,0 +1,114 @@
+// The Metro ticket window (open at a station, Phase 2 P3) and the ride overlay with a Skip button.
+
+import { useEffect, useMemo, useState } from "react";
+import { playerPose } from "../player/LocalPlayer";
+import { useGame } from "../store";
+import { onUiAction } from "../input";
+import { arrive, closeMetro, loadStations, travel, useMetro } from "../game/metroTrip";
+import { dist2d, fareFor, type Station } from "../game/metroTransport";
+import { cityFile } from "../world/cityData";
+import type { MetroFile } from "../world/metro/track";
+import { formatDistance } from "../map/gps";
+
+export function MetroView() {
+  const menuAt = useMetro((s) => s.menuAt);
+  const ride = useMetro((s) => s.ride);
+  const area = useGame((s) => s.area);
+  const coins = useGame((s) => s.game?.coins ?? 0);
+  const [stations, setStations] = useState<Station[]>([]);
+  const [metroFile, setMetroFile] = useState<MetroFile>();
+  const [picked, setPicked] = useState<Station>();
+
+  useEffect(() => {
+    if (!area) return;
+    void loadStations(area).then(setStations);
+    void cityFile(area, "metro.json").then((m) => m && setMetroFile(m));
+  }, [area]);
+  useEffect(() => {
+    if (!menuAt) setPicked(undefined);
+  }, [menuAt]);
+  useEffect(() => {
+    if (!menuAt) return;
+    return onUiAction((a) => a === "close" && closeMetro());
+  }, [menuAt]);
+
+  const others = useMemo(() => {
+    if (!menuAt) return [];
+    return stations.filter((s) => s.name !== menuAt.name).sort((a, b) => dist2d(menuAt, a) - dist2d(menuAt, b));
+  }, [stations, menuAt]);
+
+  if (ride) {
+    return (
+      <div className="metro-ride" data-testid="metro-ride">
+        <div className="metro-ride-bar">
+          <strong>Metro</strong> · {ride.from.name} → {ride.to.name}
+          <div className="metro-progress">
+            <span style={{ width: `${Math.round((ride.t / ride.duration) * 100)}%` }} />
+          </div>
+          <button onClick={() => arrive(ride.to)} data-testid="metro-skip">
+            Skip ›
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!menuAt) return null;
+  return (
+    <div className="metro" role="dialog" aria-label="Metro tickets" data-testid="metro">
+      <header>
+        <h2>🚇 {menuAt.name} Metro</h2>
+        <button className="close" onClick={closeMetro} aria-label="Close">
+          ✕
+        </button>
+      </header>
+      <p className="hint">
+        {menuAt.lines.join(" · ")} · 🪙 {coins}
+      </p>
+      {!picked ? (
+        <div className="metro-list">
+          {others.map((s) => (
+            <button key={s.name} className="phone-row" onClick={() => setPicked(s)} data-testid={`metro-dest-${s.name.replace(/\s+/g, "-")}`}>
+              <span>
+                <strong>{s.name}</strong>
+                <small>{s.lines.join(" · ")}</small>
+              </span>
+              <span className="dist">🪙 {fareFor(menuAt, s)}</span>
+            </button>
+          ))}
+          {!others.length && <p className="hint">No other stations on the map.</p>}
+        </div>
+      ) : (
+        <div className="metro-buy">
+          <p>
+            <strong>{menuAt.name}</strong> → <strong>{picked.name}</strong>
+            <br />
+            {formatDistance(dist2d(menuAt, picked))} · ticket 🪙 {fareFor(menuAt, picked)}
+          </p>
+          <div className="metro-actions">
+            <button disabled={coins < fareFor(menuAt, picked)} onClick={() => area && travel(area, metroFile, menuAt, picked, "ride")} data-testid="metro-ride-btn">
+              Ride the train
+            </button>
+            <button disabled={coins < fareFor(menuAt, picked)} onClick={() => area && travel(area, metroFile, menuAt, picked, "fast")} data-testid="metro-fast-btn">
+              Fast-travel
+            </button>
+          </div>
+          <button className="metro-back" onClick={() => setPicked(undefined)}>
+            ‹ Back
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Whether the player is on foot near a station; drives the E prompt via metroTrip.near. */
+export function stationInReach(stations: Station[], reach: number): Station | undefined {
+  let best: Station | undefined;
+  let bd = reach;
+  for (const s of stations) {
+    const d = Math.hypot(s.x - playerPose.x, s.z - playerPose.z);
+    if (d < bd) [best, bd] = [s, d];
+  }
+  return best;
+}

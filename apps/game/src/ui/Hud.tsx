@@ -5,6 +5,7 @@ import { Minimap } from "./Minimap";
 import { RadioControl } from "./RadioControl";
 import { Coins, FoodStall, MinigameHud, ShopView, Toasts } from "./ActivityUi";
 import { ChallengeHud } from "./PhoneApps";
+import { MetroView } from "./MetroView";
 import { useActivity } from "../game/activities";
 import { playerPose } from "../player/LocalPlayer";
 import { quitToTitle, useGame } from "../store";
@@ -83,6 +84,7 @@ export function Hud() {
       <MinigameHud />
       <FoodStall />
       <ShopView />
+      <MetroView />
 
       {city?.status === "loading" && (
         <div className="prompt" role="status">

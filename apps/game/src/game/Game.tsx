@@ -1,4 +1,5 @@
 import { Canvas, useFrame } from "@react-three/fiber";
+import { MetroRide } from "./MetroRide";
 import { FpsGovernor } from "../autoQuality";
 import { toast } from "./progress";
 import { ChallengeView } from "./ChallengeView";
@@ -97,6 +98,7 @@ export function Game() {
               <LocalPlayer />
               {cityReady && <ActivitiesView area={area} />}
               {cityReady && <ChallengeView />}
+              <MetroRide />
               {cityReady && BENCH && <Bench />}
             </Physics>
             {cityReady && (TRAFFIC_COUNT ?? QUALITY[quality].traffic) > 0 && <Traffic area={area} count={TRAFFIC_COUNT ?? QUALITY[quality].traffic} />}

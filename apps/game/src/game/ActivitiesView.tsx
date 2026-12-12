@@ -13,6 +13,8 @@ import { loadCityMap } from "../map/cityMap";
 import { cityFile } from "../world/cityData";
 import { foodStalls, MENUS, makeSpots, type Spot, startActivity, useActivity } from "./activities";
 import { loadShops, nearestShop, type ShopIndex } from "./shopsData";
+import { loadStations, openMetro } from "./metroTrip";
+import type { Station } from "./metroTransport";
 import { GullyCricket } from "./GullyCricket";
 import { KiteFlying } from "./KiteFlying";
 
@@ -21,6 +23,8 @@ const STALL_REACH_M = 3;
 const SPOT_REACH_M = 8;
 /** Reach (m) to walk into a shop (its point can sit a little inside the building). */
 const SHOP_REACH_M = 7;
+/** Reach (m) to a Metro station entrance from the street below. */
+const STATION_REACH_M = 16;
 /** Spot signs show within this (m), at most MAX_SIGNS of them. */
 const SIGN_M = 220;
 const MAX_SIGNS = 4;
@@ -58,12 +62,14 @@ export function ActivitiesView({ area }: { area: string }) {
   const [spots, setSpots] = useState<Spot[]>([]);
   const stalls = useRef<{ grid: Map<string, number[]>; list: number[] }>({ grid: new Map(), list: [] });
   const shops = useRef<ShopIndex>({ list: [], grid: new Map() });
+  const stations = useRef<Station[]>([]);
   const running = useActivity((s) => s.running);
   const next = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
     loadShops(area).then((idx) => !cancelled && (shops.current = idx));
+    loadStations(area).then((s) => !cancelled && (stations.current = s));
     loadCityMap(area).then((m) => {
       if (cancelled) return;
       const list = makeSpots(m);
@@ -150,6 +156,11 @@ export function ActivitiesView({ area }: { area: string }) {
     if (shop && (!found || Math.hypot(shop.x - x, shop.z - z) < found.d)) {
       const d = Math.hypot(shop.x - x, shop.z - z);
       found = { id: `shop:${Math.round(shop.x)},${Math.round(shop.z)}`, label: shop.food ? `eat at ${shop.name}` : `shop at ${shop.name}`, start: () => startActivity({ kind: "shop", shop }), d };
+    }
+    // A Metro station: E opens the ticket window.
+    for (const s of stations.current) {
+      const d = Math.hypot(s.x - x, s.z - z);
+      if (d < STATION_REACH_M && (!found || d < found.d)) found = { id: `metro:${s.name}`, label: `take the Metro from ${s.name}`, start: () => openMetro(s), d };
     }
     if (found?.id !== st.near?.id) useActivity.setState({ near: found && { id: found.id, label: found.label, start: found.start } });
   });
