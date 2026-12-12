@@ -26,6 +26,10 @@ export const FOODS: Record<string, Food> = {
   panipuri: { id: "panipuri", name: "Pani puri", price: 15, energyS: 45 },
   santra: { id: "santra", name: "Santra (orange)", price: 10, energyS: 40 },
   banana: { id: "banana", name: "Bananas", price: 5, energyS: 30 },
+  // Sit-down food from restaurants and sweet shops (P4). TODO-VERIFY: Saoji and varhadi thali are
+  // Nagpur specialities; names/prices are a guess until checked.
+  thali: { id: "thali", name: "Saoji thali", price: 40, energyS: 110 },
+  sweets: { id: "sweets", name: "Sweets", price: 20, energyS: 35 },
 };
 
 /** Stall kinds (vendorModels.ts) and their menus; vegetable sellers (3) don't sell food. */
@@ -47,7 +51,7 @@ export interface Spot {
   winds?: number[];
 }
 
-export type Running = { kind: "food"; stall: number } | { kind: "cricket" | "kite"; spot: Spot };
+export type Running = { kind: "food"; stall: number } | { kind: "cricket" | "kite"; spot: Spot } | { kind: "shop"; shop: import("./shopsData").Shop };
 
 export const useActivity = create<{
   /** The activity in reach, for the prompt ("buy food at the chai cart"). */

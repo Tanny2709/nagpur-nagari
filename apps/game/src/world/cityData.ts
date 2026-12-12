@@ -22,6 +22,8 @@ interface Files {
   "map.json": MapFile;
   /** Parked vehicles too ([x, z, heading, kind], vehicles/ParkedVehicles.tsx). */
   "props.json": PropsFile & { parked?: number[] };
+  /** Named shops you can enter: { shops: [x, z, cat, variant] } (game/shopsData.ts). */
+  "shops.json": { version: 1; categories: string[]; shops: number[] };
 }
 
 const cache = new Map<string, Promise<unknown>>();

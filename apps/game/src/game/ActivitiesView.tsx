@@ -12,12 +12,15 @@ import { useGame } from "../store";
 import { loadCityMap } from "../map/cityMap";
 import { cityFile } from "../world/cityData";
 import { foodStalls, MENUS, makeSpots, type Spot, startActivity, useActivity } from "./activities";
+import { loadShops, nearestShop, type ShopIndex } from "./shopsData";
 import { GullyCricket } from "./GullyCricket";
 import { KiteFlying } from "./KiteFlying";
 
 /** Reach (m) to buy from a stall, and to start at a spot. */
 const STALL_REACH_M = 3;
 const SPOT_REACH_M = 8;
+/** Reach (m) to walk into a shop (its point can sit a little inside the building). */
+const SHOP_REACH_M = 7;
 /** Spot signs show within this (m), at most MAX_SIGNS of them. */
 const SIGN_M = 220;
 const MAX_SIGNS = 4;
@@ -54,11 +57,13 @@ const ICONS = { cricket: "🏏", kite: "🪁" };
 export function ActivitiesView({ area }: { area: string }) {
   const [spots, setSpots] = useState<Spot[]>([]);
   const stalls = useRef<{ grid: Map<string, number[]>; list: number[] }>({ grid: new Map(), list: [] });
+  const shops = useRef<ShopIndex>({ list: [], grid: new Map() });
   const running = useActivity((s) => s.running);
   const next = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
+    loadShops(area).then((idx) => !cancelled && (shops.current = idx));
     loadCityMap(area).then((m) => {
       if (cancelled) return;
       const list = makeSpots(m);
@@ -139,6 +144,12 @@ export function ActivitiesView({ area }: { area: string }) {
       if (n.d > SPOT_REACH_M || (found && found.d < n.d) || !checked.get(n.s.id)) continue;
       const s = n.s;
       found = { id: s.id, label: s.kind === "cricket" ? `play gully cricket ${s.name}` : `fly a kite ${s.name}`, start: () => startActivity({ kind: s.kind, spot: s }), d: n.d };
+    }
+    // A shop you can walk into (food place or store).
+    const shop = nearestShop(shops.current, x, z, found?.d ?? SHOP_REACH_M);
+    if (shop && (!found || Math.hypot(shop.x - x, shop.z - z) < found.d)) {
+      const d = Math.hypot(shop.x - x, shop.z - z);
+      found = { id: `shop:${Math.round(shop.x)},${Math.round(shop.z)}`, label: shop.food ? `eat at ${shop.name}` : `shop at ${shop.name}`, start: () => startActivity({ kind: "shop", shop }), d };
     }
     if (found?.id !== st.near?.id) useActivity.setState({ near: found && { id: found.id, label: found.label, start: found.start } });
   });

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { input, onUiAction } from "../input";
 import { Minimap } from "./Minimap";
 import { RadioControl } from "./RadioControl";
-import { Coins, FoodStall, MinigameHud, Toasts } from "./ActivityUi";
+import { Coins, FoodStall, MinigameHud, ShopView, Toasts } from "./ActivityUi";
 import { ChallengeHud } from "./PhoneApps";
 import { useActivity } from "../game/activities";
 import { playerPose } from "../player/LocalPlayer";
@@ -82,6 +82,7 @@ export function Hud() {
       <Toasts />
       <MinigameHud />
       <FoodStall />
+      <ShopView />
 
       {city?.status === "loading" && (
         <div className="prompt" role="status">
