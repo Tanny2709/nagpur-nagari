@@ -189,10 +189,22 @@ function assignLift(net: RoadNetwork) {
         edge.lift[i] = Math.max(edge.lift[i], lift);
       }
       remaining -= edge.length;
+      const travel = dirAt(edge, otherEnd(edge, at), true); // the way we're heading as we reach the far node
       at = otherEnd(edge, at);
-      // Continue through simple joins (degree 2) only; at real junctions the ramp ends.
+      // Keep ramping down to the ground: through a simple join, or straight on through a junction
+      // (the most in-line road), so the deck never ends abruptly in mid-air at a junction.
       const next: RoadEdge[] = nodes.get(at)!.edges.map((i) => edges[i]).filter((x) => x.id !== edge!.id && x.p.layer <= 0 && x.p.drivable);
-      edge = next.length === 1 ? next[0] : undefined;
+      if (next.length === 1) edge = next[0];
+      else if (next.length > 1) {
+        let bestNext: RoadEdge | undefined;
+        let bestDot = 0.35; // only carry on if a road continues roughly straight ahead
+        for (const c of next) {
+          const d = dirAt(c, at, false);
+          const dot = travel[0] * d[0] + travel[1] * d[1];
+          if (dot > bestDot) [bestDot, bestNext] = [dot, c];
+        }
+        edge = bestNext;
+      } else edge = undefined;
     }
   }
 }
