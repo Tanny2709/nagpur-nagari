@@ -15,8 +15,9 @@ import { foodStalls, MENUS, makeSpots, type Spot, startActivity, useActivity } f
 import { loadShops, nearestShop, type ShopIndex } from "./shopsData";
 import { loadStations, openMetro } from "./metroTrip";
 import type { Station } from "./metroTransport";
-import { say } from "../world/tts";
-import { callKeyForShop, callKeyForStall, vendorCall } from "./vendorLines";
+import { pickLine } from "../world/voiceLines";
+import { playLine } from "../world/voiceClips";
+import { callKeyForShop, callKeyForStall } from "./vendorLines";
 import { GullyCricket } from "./GullyCricket";
 import { KiteFlying } from "./KiteFlying";
 
@@ -176,9 +177,8 @@ export function ActivitiesView({ area }: { area: string }) {
       }
       if (nowS >= callout.current.nextAt) {
         callout.current.nextAt = nowS + 3 + Math.random() * 1.5;
-        const line = vendorCall(found.vendor.key);
         const y = groundAt(ctx, found.vendor.x, found.vendor.z) ?? playerPose.y;
-        say(line.text, Math.random() < 0.4 ? "woman" : "man", found.vendor.x, y + 1.7, found.vendor.z, true);
+        playLine(pickLine(found.vendor.key), found.vendor.x, y + 1.7, found.vendor.z, true);
       }
     } else {
       callout.current.id = undefined;

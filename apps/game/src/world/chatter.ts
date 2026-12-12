@@ -4,8 +4,8 @@
 // with a synthesised voice (voices.ts; no recordings, no real words).
 
 import { Group } from "three";
-import { marathiLine } from "./marathi";
-import { say } from "./tts";
+import { pickLine } from "./voiceLines";
+import { playLine } from "./voiceClips";
 
 /** How often, on average, a new line starts (seconds). Fewer at night. */
 export function chatterGap(hour: number): number {
@@ -37,8 +37,7 @@ export class Bubbles {
     const walker = free[Math.floor(Math.random() * free.length)];
     const info = infoOf(walker);
     if (!info) return;
-    const line = marathiLine(Math.random, info.look === 1 ? "woman" : "man");
-    say(line.text, line.voice, info.x, info.y + 1.6, info.z);
+    playLine(pickLine("greet"), info.x, info.y + 1.6, info.z);
     this.busy.set(walker, nowS + 2.4);
   }
 

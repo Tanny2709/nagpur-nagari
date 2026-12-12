@@ -6,8 +6,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { CylinderGeometry, Mesh, MeshBasicMaterial } from "three";
 import { groundAt } from "../world/ground";
 import { playerPose } from "../player/LocalPlayer";
-import { smartLine } from "../world/marathi";
-import { say } from "../world/tts";
+import { pickLine } from "../world/voiceLines";
+import { playLine } from "../world/voiceClips";
 import { figure } from "./minigame";
 import { SMART_NPC, SMART_RANGE_M, useSmartCaption } from "./smartNpc";
 
@@ -40,10 +40,10 @@ export function SmartNpcView() {
     const nowS = performance.now() / 1000;
     if (d > SMART_RANGE_M) return;
     if (nowS < state.current.nextAt) return;
-    const line = smartLine(Math.random);
-    state.current.nextAt = nowS + 4.5 + Math.random() * 2;
-    say(line.text, "man", SMART_NPC.x, group.position.y + 1.7, SMART_NPC.z, true);
-    useSmartCaption.setState({ name: SMART_NPC.name, text: line.text, gloss: line.gloss, until: nowS + 4.8 });
+    const line = pickLine("smart");
+    state.current.nextAt = nowS + 5.5 + Math.random() * 2.5;
+    playLine(line, SMART_NPC.x, group.position.y + 1.7, SMART_NPC.z, true);
+    useSmartCaption.setState({ name: SMART_NPC.name, text: line.text, gloss: line.gloss, until: nowS + 5.5 });
   });
 
   return <primitive object={group} />;

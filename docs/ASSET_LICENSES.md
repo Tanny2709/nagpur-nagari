@@ -13,6 +13,14 @@ Every third-party asset in the game gets a row here **before** it's merged. We o
 | Shop locations and trades | [Overture Maps Places](https://docs.overturemaps.org/guides/places/), release 2026-11-18.0, read with DuckDB from Overture's public S3 copy | CDLA-Permissive-2.0 (Meta, Microsoft and Overture records), Apache-2.0 (Foursquare OS Places), CC0 (AllThePlaces), per record | Line in Credits and each tile manifest (TODO-VERIFY 8 in the plan for exact wording) | Only each place's position, category and confidence are used, to choose which wall gets a shop and which trade its sign shows. **Names are never used**: every sign name is invented (apps/game/src/world/signs.ts) and checked against the real names in the data so none copies a real shop |
 | Terrain elevation | [Copernicus DEM GLO-30](https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model), read from the [AWS open-data copy](https://registry.opendata.aws/copernicus-dem/) | Copernicus DEM licence (free use with attribution) | "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved", in Credits and each tile manifest. **TODO-VERIFY** exact wording (plan open item 8) | Terrain and road heights in map tiles |
 
+> **Placeholder voice clips (Phase 2, to be replaced).** The spoken Marathi lines in
+> `apps/game/public/audio/voices/*.m4a` are rendered with the **macOS system voice** (Lekha, hi-IN)
+> by `tools/voices/render.mjs` from the fixed line set in `apps/game/src/world/voiceLines.ts`. They
+> are a **placeholder** for local testing and must be regenerated with an **open or licensed**
+> text-to-speech voice before any public release — the render script makes that a one-liner
+> (`SAY_VOICE=... node --import tsx tools/voices/render.mjs`, or swap in another engine). No other
+> third-party audio is bundled.
+
 ## Models, textures, audio, fonts
 
 | Asset | Source URL | Author | Licence | Used in |
