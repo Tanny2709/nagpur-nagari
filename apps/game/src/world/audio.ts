@@ -22,9 +22,13 @@ export function audio(): { ctx: AudioContext; master: GainNode } | undefined {
   return ctx.state === "running" ? { ctx, master: master! } : undefined;
 }
 
+/** Where the listener (camera) is, so non-3D sound (the Web Speech voices) can fade with distance. */
+export const listenerPos = { x: 0, y: 0, z: 0 };
+
 /** The pause map is open: everything goes quiet until it closes. */
 export function setAudioPaused(value: boolean) {
   paused = value;
+  if (value && typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
   if (!ctx) return;
   if (value) void ctx.suspend();
   else void ctx.resume();
@@ -33,6 +37,7 @@ export function setAudioPaused(value: boolean) {
 /** Settings: Sound. */
 export function setSoundOn(value: boolean) {
   on = value;
+  if (!value && typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
   if (ctx && master) master.gain.setTargetAtTime(value ? 0.35 : 0, ctx.currentTime, 0.05);
 }
 
@@ -40,8 +45,16 @@ export function soundOn() {
   return on;
 }
 
+/** Sound is on and not paused (for the Web Speech voices, which aren't on the audio graph). */
+export function audioActive() {
+  return on && !paused;
+}
+
 /** Puts the listener at the camera, facing along (fx, fy, fz). */
 export function listen(x: number, y: number, z: number, fx: number, fy: number, fz: number) {
+  listenerPos.x = x;
+  listenerPos.y = y;
+  listenerPos.z = z;
   if (!ctx || ctx.state !== "running") return;
   const l = ctx.listener;
   if (l.positionX) {

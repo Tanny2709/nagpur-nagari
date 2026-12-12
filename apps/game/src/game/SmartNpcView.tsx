@@ -7,7 +7,7 @@ import { CylinderGeometry, Mesh, MeshBasicMaterial } from "three";
 import { groundAt } from "../world/ground";
 import { playerPose } from "../player/LocalPlayer";
 import { smartLine } from "../world/marathi";
-import { speak } from "../world/voices";
+import { say } from "../world/tts";
 import { figure } from "./minigame";
 import { SMART_NPC, SMART_RANGE_M, useSmartCaption } from "./smartNpc";
 
@@ -42,7 +42,7 @@ export function SmartNpcView() {
     if (nowS < state.current.nextAt) return;
     const line = smartLine(Math.random);
     state.current.nextAt = nowS + 4.5 + Math.random() * 2;
-    speak(SMART_NPC.x, group.position.y + 1.7, SMART_NPC.z, "man", 4 + Math.floor(Math.random() * 3));
+    say(line.text, "man", SMART_NPC.x, group.position.y + 1.7, SMART_NPC.z, true);
     useSmartCaption.setState({ name: SMART_NPC.name, text: line.text, gloss: line.gloss, until: nowS + 4.8 });
   });
 
