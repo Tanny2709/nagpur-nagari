@@ -60,3 +60,6 @@ export function listen(x: number, y: number, z: number, fx: number, fy: number, 
     l.setOrientation(fx, fy, fz, 0, 1, 0);
   }
 }
+
+// Debug: let a test tap the master bus to check the voices actually sound (not just beep).
+if (typeof window !== "undefined") (window as unknown as { nagariAudio: () => { ctx: AudioContext; master: GainNode } | undefined }).nagariAudio = () => audio();
