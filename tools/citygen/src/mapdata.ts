@@ -16,6 +16,8 @@ export interface MapFile {
   park: number[][];
   /** Named lakes and parks (OSM name:en, else name), at the middle of their biggest outline. */
   labels: { name: string; kind: "water" | "park"; x: number; z: number }[];
+  /** Places of worship: flat [x, z, radius] per site, so the game can keep them peaceful (P6). */
+  worship?: number[];
 }
 
 /** Outlines are simplified to within this (m): the map never shows them closer up than that. */

@@ -11,14 +11,20 @@ import { parked } from "../vehicles/parked";
 import { OWN_PAINT } from "../vehicles/ParkedVehicles";
 import { SPECS } from "../vehicles/specs";
 import { street } from "../world/streetState";
+import { cityFile } from "../world/cityData";
 import { useGame } from "../store";
 import { spend, toast } from "./progress";
-import { jackHeat, knockHeat, stepHeat, violenceAllowed } from "./streetActions";
+import { jackHeat, knockHeat, setWorshipZones, stepHeat, violenceAllowed } from "./streetActions";
 
 const KNOCK_RANGE_M = 2.4;
 const JACK_RANGE_M = 9;
 
 export function StreetActionsView() {
+  const area = useGame((s) => s.area);
+  useEffect(() => {
+    if (!area) return;
+    void cityFile(area, "map.json").then((m) => setWorshipZones(m?.worship));
+  }, [area]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.repeat || input.frozen) return;

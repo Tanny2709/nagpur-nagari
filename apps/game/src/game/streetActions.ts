@@ -17,9 +17,16 @@ const BUST_COINS_FRACTION = 0.3;
 let sinceCrime = 999;
 let bustCooldown = 0;
 
-/** Places where shoving and carjacking are off (guardrail). TODO: emit all worship points from
- * citygen; for now the one major, well-known site. */
+/** Places where shoving and carjacking are off (guardrail): Deekshabhoomi always, plus every place
+ * of worship citygen found (setWorshipZones, from map.json). */
 export const NO_VIOLENCE_ZONES: { x: number; z: number; r: number; name: string }[] = [{ x: -1425.1, z: 2387.0, r: 130, name: "Deekshabhoomi" }];
+
+/** Replace the worship zones with the ones from the loaded area (flat [x, z, radius, ...]). */
+export function setWorshipZones(flat: number[] | undefined) {
+  NO_VIOLENCE_ZONES.length = 0;
+  NO_VIOLENCE_ZONES.push({ x: -1425.1, z: 2387.0, r: 130, name: "Deekshabhoomi" });
+  for (let k = 0; k + 2 < (flat?.length ?? 0); k += 3) NO_VIOLENCE_ZONES.push({ x: flat![k], z: flat![k + 1], r: flat![k + 2], name: "a place of worship" });
+}
 
 export function violenceAllowed(x: number, z: number): { ok: boolean; why?: string } {
   for (const zone of NO_VIOLENCE_ZONES) if (Math.hypot(zone.x - x, zone.z - z) < zone.r) return { ok: false, why: `Not near ${zone.name}` };

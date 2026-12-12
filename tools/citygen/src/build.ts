@@ -194,6 +194,7 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean; l
       metroStations: metro.stations.length,
       driveReachablePct: Math.round(reach.pct * 1000) / 10,
       foodPlaces: food.length,
+      worshipSites: 0, // set after map.json is built
     },
     attribution: [
       "Map data © OpenStreetMap contributors (ODbL)",
@@ -235,7 +236,37 @@ export async function build(area: Area, raw: RawData, opts: { write?: boolean; l
   const walkJson = JSON.stringify(walk);
   manifest.walkgraph = { url: "walkgraph.json", bytes: walkJson.length, sha256: sha(walkJson) };
   manifest.roadgraph = { url: "roadgraph.json", bytes: graphJson.length, sha256: sha(graphJson) };
-  const mapJson = JSON.stringify(buildMapData(cover, area.rect, raw.osm, net.osmPos, cover.ways));
+  const mapData = buildMapData(cover, area.rect, raw.osm, net.osmPos, cover.ways);
+  // Places of worship (P6 guardrail): the centroid and a radius of each worship footprint, in game
+  // coordinates. The game keeps shoving and carjacking off within these.
+  const worship: number[] = [];
+  for (const f of footprints) {
+    if (!f.worship) continue;
+    const pts = f.polys.flatMap((p) => p.outer);
+    if (!pts.length) continue;
+    let x0 = Infinity, x1 = -Infinity, n0 = Infinity, n1 = -Infinity, sx = 0, sn = 0;
+    for (const [px, pn] of pts) {
+      sx += px;
+      sn += pn;
+      if (px < x0) x0 = px;
+      if (px > x1) x1 = px;
+      if (pn < n0) n0 = pn;
+      if (pn > n1) n1 = pn;
+    }
+    const cx = sx / pts.length, cn = sn / pts.length;
+    const radius = Math.max(25, Math.round(0.5 * Math.hypot(x1 - x0, n1 - n0) + 18));
+    worship.push(Math.round(cx), Math.round(-cn), radius);
+  }
+  // Many places of worship are mapped as a single node (amenity=place_of_worship), not a building:
+  // add those too, with a modest radius.
+  for (const e of raw.osm.elements) {
+    if (e.type !== "node" || e.lat === undefined || e.tags?.amenity !== "place_of_worship") continue;
+    const [x, y] = area.proj.toLocal(e.lat, e.lon!);
+    worship.push(Math.round(x), Math.round(-y), 45);
+  }
+  mapData.worship = worship;
+  manifest.stats.worshipSites = worship.length / 3;
+  const mapJson = JSON.stringify(mapData);
   manifest.map = { url: "map.json", bytes: mapJson.length, sha256: sha(mapJson) };
   const metroJson = JSON.stringify(metro);
   manifest.metro = { url: "metro.json", bytes: metroJson.length, sha256: sha(metroJson) };

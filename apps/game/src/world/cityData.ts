@@ -13,6 +13,8 @@ export interface MapFile {
   water: number[][];
   park: number[][];
   labels: { name: string; kind: "water" | "park"; x: number; z: number }[];
+  /** Places of worship: flat [x, z, radius] (P6 guardrail; absent before Phase 2). */
+  worship?: number[];
 }
 
 interface Files {

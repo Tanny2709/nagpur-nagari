@@ -85,7 +85,7 @@ describe("metro transport (P3)", () => {
   });
 });
 
-import { addHeat, stars, stepHeat, useHeat, violenceAllowed } from "./streetActions";
+import { addHeat, setWorshipZones, stars, stepHeat, useHeat, violenceAllowed } from "./streetActions";
 
 describe("street heat (P6)", () => {
   it("turns heat into 0-3 wanted stars", () => {
@@ -110,9 +110,16 @@ describe("street heat (P6)", () => {
     expect(useHeat.getState().heat).toBeLessThan(100);
   });
 
-  it("forbids violence near a place of worship (Deekshabhoomi)", () => {
+  it("forbids violence near a place of worship (Deekshabhoomi, plus the ones from the map)", () => {
+    setWorshipZones(undefined); // back to just Deekshabhoomi
     expect(violenceAllowed(0, 0).ok).toBe(true);
     expect(violenceAllowed(-1425, 2387).ok).toBe(false);
+    // Worship points from map.json (flat [x, z, radius]) are honoured too.
+    setWorshipZones([500, 500, 40]);
+    expect(violenceAllowed(500, 500).ok).toBe(false);
+    expect(violenceAllowed(500, 560).ok).toBe(true); // just outside the radius
+    expect(violenceAllowed(-1425, 2387).ok).toBe(false); // Deekshabhoomi still protected
+    setWorshipZones(undefined);
   });
 });
 

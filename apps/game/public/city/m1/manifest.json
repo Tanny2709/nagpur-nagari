@@ -533,6 +533,7 @@
     "metroStations": 3,
     "driveReachablePct": 94.4,
     "foodPlaces": 60,
+    "worshipSites": 4,
     "triangles": 275992,
     "tileBytes": 2183620
   },
@@ -546,8 +547,8 @@
   ],
   "map": {
     "url": "map.json",
-    "bytes": 497,
-    "sha256": "8b11f3f0509e99509e8d7c79e09aab40cfe745a132e68b8d8dfe51f487981af9"
+    "bytes": 554,
+    "sha256": "5763eb90d7dc7673393f76fc9f9ca14d5713ea780147979243e858da1bd0305a"
   },
   "metro": {
     "url": "metro.json",
