@@ -27,7 +27,7 @@ const SPOT_REACH_M = 8;
 /** Reach (m) to walk into a shop (its point can sit a little inside the building). */
 const SHOP_REACH_M = 7;
 /** Reach (m) to a Metro station entrance from the street below. */
-const STATION_REACH_M = 16;
+const STATION_REACH_M = 30;
 /** Spot signs show within this (m), at most MAX_SIGNS of them. */
 const SIGN_M = 220;
 const MAX_SIGNS = 4;
@@ -168,7 +168,7 @@ export function ActivitiesView({ area }: { area: string }) {
     // A Metro station: E opens the ticket window.
     for (const s of stations.current) {
       const d = Math.hypot(s.x - x, s.z - z);
-      if (d < STATION_REACH_M && (!found || d < found.d)) found = { id: `metro:${s.name}`, label: `take the Metro from ${s.name}`, start: () => openMetro(s), d };
+      if (d < STATION_REACH_M && (!found || d < found.d)) found = { id: `metro:${s.name}`, label: `enter ${s.name} Metro (buy a ticket)`, start: () => openMetro(s), d };
     }
     // A vendor/shopkeeper calls you over (P5b): a Vidarbha-Marathi line and a voice, once per approach.
     if (found?.vendor && found.id !== callout.current.id) {

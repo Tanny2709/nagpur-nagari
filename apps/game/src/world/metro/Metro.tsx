@@ -137,6 +137,34 @@ function stationGeometry(s: MetroFile["stations"][number], colour: Color, column
     parts.push(box(2.2, PIER_DEPTH, 2.2, CONCRETE, m));
     columns.push(m);
   }
+
+  // How you get up (P3): a staircase and an escalator from the concourse floor up to the platform,
+  // and a small entrance canopy at the concourse end, so the way in reads at a glance.
+  const concourseY = -PIER_TOP - 4.0; // concourse floor (local)
+  const platformY = 0.05; // platform top (local)
+  const steps = 16;
+  const yStep = (platformY - concourseY) / steps;
+  const zTop = 4,
+    zBot = 20;
+  const zStep = (zBot - zTop) / steps;
+  const metal = new Color("#8d9196");
+  const rubber = new Color("#2b2e31");
+  for (let k = 0; k <= steps; k++) {
+    const y = concourseY + k * yStep;
+    const z = zBot - k * zStep;
+    // Staircase on the left of this end, escalator on the right.
+    parts.push(box(3.0, 0.28, zStep + 0.15, CONCRETE, place(-3.4, y, z))); // step tread
+    parts.push(box(0.2, Math.max(0.3, platformY - y + 1), 0.2, white, place(-5.0, (y + platformY) / 2, z))); // handrail post
+    parts.push(box(2.6, 0.16, zStep + 0.1, rubber, place(3.4, y + 0.08, z))); // escalator step band
+  }
+  parts.push(box(2.9, 0.5, zBot - zTop + 1, metal, place(3.4, concourseY - 0.2, (zTop + zBot) / 2))); // escalator truss underside
+  parts.push(box(0.18, 1.1, zBot - zTop + 1, glass, place(4.9, concourseY + 2.5, (zTop + zBot) / 2))); // escalator balustrade
+  parts.push(box(0.18, 1.1, zBot - zTop + 1, glass, place(1.9, concourseY + 2.5, (zTop + zBot) / 2)));
+  // Ground entrance canopy at the foot, in the line colour.
+  parts.push(box(10, 0.4, 7, white, place(0, concourseY + 3.2, zBot + 4.5))); // canopy roof
+  parts.push(box(10.2, 0.5, 7.2, colour, place(0, concourseY + 2.7, zBot + 4.5))); // fascia in the line colour
+  for (const ex of [-4.2, 4.2]) parts.push(box(0.4, 3.4, 0.4, white, place(ex, concourseY + 1.5, zBot + 7.6))); // canopy posts
+
   const g = mergeGeometries(parts)!;
   parts.forEach((p) => p.dispose());
   g.computeBoundingSphere();

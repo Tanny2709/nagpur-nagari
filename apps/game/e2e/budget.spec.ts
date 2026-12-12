@@ -4,6 +4,8 @@ import { BUDGETS } from "../src/debug";
 // Plan R6: CI renders in software, so frame time means nothing here. Draw calls, triangles and
 // GPU objects are exact, so CI fails on those. Frame time is measured on real phones.
 test("the city at Medium, with 100 vehicles, stays inside the Medium budgets", async ({ page }) => {
+  // The Phase 2 area is large, and software WebGL streams it in slowly: give it room to settle.
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
@@ -24,7 +26,7 @@ test("the city at Medium, with 100 vehicles, stays inside the Medium budgets", a
         last = n;
         return steady;
       },
-      { timeout: 90_000, intervals: [2000] },
+      { timeout: 180_000, intervals: [2000] },
     )
     .toBe(true);
   await page.waitForTimeout(2500);
