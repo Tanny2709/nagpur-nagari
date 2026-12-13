@@ -33,6 +33,7 @@ import { Metro } from "../world/metro/Metro";
 import { cameraDir } from "../map/draw";
 import { photoListeners, photoRequest } from "../ui/Phone";
 import { dayClock, formatClock } from "../world/sky";
+import { CheatRapierBridge } from "../ui/CheatPanel";
 
 export function Game() {
   const quality = useGame((s) => s.settings.quality);
@@ -112,6 +113,7 @@ export function Game() {
           </Suspense>
         )}
         {area && cityReady && <AmbienceView area={area} />}
+        <CheatRapierBridge />
         <FpsMeter />
         <PhotoTaker />
         <Listener />

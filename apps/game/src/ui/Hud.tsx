@@ -6,6 +6,7 @@ import { RadioControl } from "./RadioControl";
 import { Coins, FoodStall, MinigameHud, ShopView, SmartCaption, Toasts, Wanted } from "./ActivityUi";
 import { ChallengeHud } from "./PhoneApps";
 import { MetroView } from "./MetroView";
+import { CheatPanel } from "./CheatPanel";
 import { useActivity } from "../game/activities";
 import { useStation } from "../game/stationFlow";
 import { playerPose } from "../player/LocalPlayer";
@@ -49,11 +50,21 @@ export function Hud() {
   const thing = useActivity((s) => s.near);
   const stationPrompt = useStation((s) => s.prompt);
   const busy = useActivity((s) => !!s.running);
+  const [running, setRunning] = useState(false);
+  const toggleRun = () => {
+    input.touchRun = !running;
+    setRunning(!running);
+  };
   return (
     <div className="hud">
       <div className="topbar">
         <strong>{GAME_NAME}</strong> · <Place /> · <Clock /> · <span data-testid="fps">{fps}</span> fps · <Coins /> <Wanted />
         <span className="topbar-buttons">
+          {mode === "walk" && (
+            <button className={`menu-btn run-btn${running ? " run-on" : ""}`} onClick={toggleRun} title="Hold Shift to sprint">
+              {running ? "🏃 Running" : "🚶 Walk"}
+            </button>
+          )}
           <button className="menu-btn" onClick={() => toggle("mapOpen")} data-testid="map-btn">
             Map
           </button>
@@ -93,6 +104,7 @@ export function Hud() {
       <FoodStall />
       <ShopView />
       <MetroView />
+      <CheatPanel />
 
       {city?.status === "loading" && (
         <div className="prompt" role="status">

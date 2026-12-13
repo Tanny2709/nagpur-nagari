@@ -21,7 +21,8 @@ export const SCOOTER_PARK = { x: 7.0, z: 14, heading: Math.PI - (9 * Math.PI) / 
 /** Top speeds in metres per second. */
 export const SPEED = {
   walk: 3.2,
-  run: 6.5,
+  /** Sprint (Shift or Run button): noticeably faster than a jog. */
+  run: 9.0,
 } as const;
 
 export type MoveMode = "walk" | "drive";
