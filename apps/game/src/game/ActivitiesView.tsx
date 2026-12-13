@@ -1,6 +1,7 @@
 // Finds the activity in reach of the player on foot (a food stall, a cricket or kite spot) for
 // the E prompt, marks the spots nearby with a floating sign, and runs the minigame in progress.
 
+import { input } from "../input";
 import { DEBUG_AT_START } from "../debug";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -13,7 +14,8 @@ import { loadCityMap } from "../map/cityMap";
 import { cityFile } from "../world/cityData";
 import { foodStalls, MENUS, makeSpots, type Spot, startActivity, useActivity } from "./activities";
 import { loadShops, nearestShop, type ShopIndex } from "./shopsData";
-import { loadStations, openMetro } from "./metroTrip";
+import { loadStations } from "./metroTrip";
+import { enterStation } from "./stationFlow";
 import type { Station } from "./metroTransport";
 import { pickLine } from "../world/voiceLines";
 import { playLine } from "../world/voiceClips";
@@ -72,7 +74,11 @@ export function ActivitiesView({ area }: { area: string }) {
   useEffect(() => {
     let cancelled = false;
     loadShops(area).then((idx) => !cancelled && (shops.current = idx));
-    loadStations(area).then((s) => !cancelled && (stations.current = s));
+    loadStations(area).then((s) => {
+      if (cancelled) return;
+      stations.current = s;
+      if (DEBUG_AT_START) (window as unknown as { nagariEnterStation: (n: string) => void }).nagariEnterStation = (n) => { const st = s.find((x) => x.name === n); if (st) enterStation(st); };
+    });
     loadCityMap(area).then((m) => {
       if (cancelled) return;
       const list = makeSpots(m);
@@ -138,7 +144,7 @@ export function ActivitiesView({ area }: { area: string }) {
     if ((next.current -= dt) > 0) return;
     next.current = 0.2;
     const st = useActivity.getState();
-    if (st.running || useGame.getState().mode !== "walk") {
+    if (st.running || input.inStation || input.frozen || useGame.getState().mode !== "walk") {
       if (st.near) useActivity.setState({ near: undefined });
       return;
     }
@@ -165,7 +171,7 @@ export function ActivitiesView({ area }: { area: string }) {
     // A Metro station: E opens the ticket window.
     for (const s of stations.current) {
       const d = Math.hypot(s.x - x, s.z - z);
-      if (d < STATION_REACH_M && (!found || d < found.d)) found = { id: `metro:${s.name}`, label: `enter ${s.name} Metro (buy a ticket)`, start: () => openMetro(s), d };
+      if (d < STATION_REACH_M && (!found || d < found.d)) found = { id: `metro:${s.name}`, label: `enter ${s.name} Metro`, start: () => enterStation(s), d };
     }
     // A vendor/shopkeeper keeps calling you over (P5b): a Vidarbha-Marathi line, voiced, repeated
     // every few seconds while you're near — a fresh line when you reach a new stall.

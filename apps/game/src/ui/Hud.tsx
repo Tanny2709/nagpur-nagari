@@ -7,6 +7,7 @@ import { Coins, FoodStall, MinigameHud, ShopView, SmartCaption, Toasts, Wanted }
 import { ChallengeHud } from "./PhoneApps";
 import { MetroView } from "./MetroView";
 import { useActivity } from "../game/activities";
+import { useStation } from "../game/stationFlow";
 import { playerPose } from "../player/LocalPlayer";
 import { quitToTitle, useGame } from "../store";
 import { dayClock, formatClock } from "../world/sky";
@@ -46,6 +47,7 @@ export function Hud() {
   const city = useGame((s) => s.city);
   const pad = useGamepad();
   const thing = useActivity((s) => s.near);
+  const stationPrompt = useStation((s) => s.prompt);
   const busy = useActivity((s) => !!s.running);
   return (
     <div className="hud">
@@ -76,6 +78,11 @@ export function Hud() {
       {!near && mode === "walk" && thing && !busy && (
         <div className="prompt" data-testid="activity-prompt">
           {`${pad ? "Y" : "E / 🛵"} to ${thing.label}`}
+        </div>
+      )}
+      {stationPrompt && (
+        <div className="prompt" data-testid="station-prompt">
+          {`${pad ? "Y" : "E / 🛵"} to ${stationPrompt.label}`}
         </div>
       )}
       {mode === "drive" && <Speedo />}

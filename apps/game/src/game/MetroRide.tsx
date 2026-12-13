@@ -11,7 +11,8 @@ import { playerPose, teleportPlayer } from "../player/LocalPlayer";
 import { playLine } from "../world/voiceClips";
 import { announceId, STATION_MARATHI, type VoiceLine } from "../world/voiceLines";
 import { pointAt } from "./metroTransport";
-import { arrive, DWELL_S, RIDE_SPEED, useAnnounce, useMetro } from "./metroTrip";
+import { DWELL_S, duckMetroMusic, RIDE_SPEED, useAnnounce, useMetro } from "./metroTrip";
+import { arriveAtPlatform } from "./stationFlow";
 
 const COACH_M = 22;
 const COACHES = 3;
@@ -49,7 +50,7 @@ export function MetroRide() {
     return { g, coaches };
   }, [colour]);
 
-  const st = useRef({ view: 0, viewUntil: 0, announced: new Set<number>(), nextStopSeen: -1 });
+  const st = useRef({ view: 0, viewUntil: 0, announced: new Set<number>(), nextStopSeen: -1, duckUntil: 0, ducked: false });
   const tmp = useMemo(() => ({ a: new Vector3(), b: new Vector3(), side: new Vector3(), up: new Vector3(0, 1, 0) }), []);
 
   useEffect(() => {
@@ -68,6 +69,11 @@ export function MetroRide() {
     playerPose.externalCamera = true;
     train.g.visible = true;
     const nowS = performance.now() / 1000;
+    // Bring the music back once an announcement has finished.
+    if (st.current.duckUntil && nowS > st.current.duckUntil) {
+      st.current.duckUntil = 0;
+      duckMetroMusic(false);
+    }
 
     // Advance along the track, dwelling at each stop.
     const dwelling = nowS < ride.dwellUntil;
@@ -90,6 +96,8 @@ export function MetroRide() {
       const p = pointAt(ride.path, ride.cum, ride.along);
       playLine(annLine(upcoming.name), p[0], p[1] + 2, p[2], true);
       useAnnounce.setState({ text: `पुढील स्थानक: ${STATION_MARATHI[upcoming.name] ?? upcoming.name}`, sub: `Next station: ${upcoming.name}`, until: nowS + 4 });
+      duckMetroMusic(true);
+      st.current.duckUntil = nowS + 3.8;
     }
 
     // Place the 3 coaches back from the lead point, each turned along the track.
@@ -137,7 +145,7 @@ export function MetroRide() {
 
     if (ride.along >= ride.total - 0.5) {
       playerPose.externalCamera = false;
-      arrive(ride.to);
+      arriveAtPlatform(ride.to);
     } else useMetro.setState({ ride: { ...ride } });
   });
 

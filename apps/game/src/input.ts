@@ -24,6 +24,8 @@ export const input = {
   cameraMovedAt: 0,
   /** A minigame or menu has the controls: the player stands still (game/activities.ts). */
   frozen: false,
+  /** Inside a walkable Metro station: StationView owns the E key (game/stationFlow.ts). */
+  inStation: false,
   /** Gamepad, refreshed by pollGamepad() each frame. */
   pad: { connected: false, x: 0, y: 0, throttle: 0, run: false, jump: false, punch: false },
 };

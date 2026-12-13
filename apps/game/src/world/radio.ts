@@ -179,6 +179,11 @@ export class Radio {
     return true;
   }
 
+  /** Lower the music under an announcement, then bring it back (metro2 MT3). */
+  duck(on: boolean) {
+    if (this.bus && this.ctx) this.bus.gain.setTargetAtTime(on ? 0.05 : 0.3, this.ctx.currentTime, 0.15);
+  }
+
   stop(fadeS = 0.4) {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;

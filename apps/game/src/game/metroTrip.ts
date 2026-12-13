@@ -8,6 +8,7 @@ import { input } from "../input";
 import { playerPose, teleportPlayer } from "../player/LocalPlayer";
 import { spend, toast } from "./progress";
 import { fareFor, pathCum, ridePath, rideStops, type Station, stationsOf } from "./metroTransport";
+import { Radio, STATIONS } from "../world/radio";
 
 export interface Ride {
   from: Station;
@@ -64,6 +65,20 @@ function loadMetro(area: string) {
 export const openMetro = (station: Station) => useMetro.setState({ menuAt: station, near: undefined });
 export const closeMetro = () => useMetro.setState({ menuAt: undefined });
 
+// Filmi background music for the ride (metro2): the game's own synthesised station — not real
+// recordings (copyright). Ducked under station announcements.
+let metroMusic: Radio | undefined;
+export function startMetroMusic() {
+  metroMusic ??= new Radio();
+  metroMusic.play(STATIONS[0]); // Nagari FM, filmi
+}
+export function stopMetroMusic() {
+  metroMusic?.stop(0.6);
+}
+export function duckMetroMusic(on: boolean) {
+  metroMusic?.duck(on);
+}
+
 /** How fast the train runs between stops (m/s): quick, but slow enough to watch the city go by. */
 export const RIDE_SPEED = 34;
 /** Seconds the train dwells at each station it stops at. */
@@ -87,6 +102,30 @@ export function travel(area: string, from: Station, to: Station, mode: "ride" | 
     const cum = pathCum(path);
     const stops = rideStops(stations, from, to, path);
     input.frozen = true;
+    startMetroMusic();
+    useMetro.setState({ ride: { from, to, path, cum, total: cum[cum.length - 1], stops, along: 0, nextStop: 0, dwellUntil: 0 } });
+  });
+}
+
+/** Buy a ticket at the counter (walkable station flow): pay the fare, no travel yet. */
+export function buyTicket(from: Station, to: Station): boolean {
+  if (from.name === to.name) return false;
+  if (!spend(fareFor(from, to))) {
+    toast("Not enough coins for the ticket");
+    return false;
+  }
+  return true;
+}
+
+/** Start a ride you've already paid for (boarding from the platform). */
+export function startRide(area: string, from: Station, to: Station) {
+  useMetro.setState({ menuAt: undefined });
+  void loadMetro(area).then(({ stations, file }) => {
+    const path = ridePath(file, from, to);
+    const cum = pathCum(path);
+    const stops = rideStops(stations, from, to, path);
+    input.frozen = true;
+    startMetroMusic();
     useMetro.setState({ ride: { from, to, path, cum, total: cum[cum.length - 1], stops, along: 0, nextStop: 0, dwellUntil: 0 } });
   });
 }
@@ -95,6 +134,7 @@ export function travel(area: string, from: Station, to: Station, mode: "ride" | 
 export function arrive(to: Station, fare?: number) {
   input.frozen = false;
   playerPose.externalCamera = false;
+  stopMetroMusic();
   useMetro.setState({ ride: undefined, menuAt: undefined });
   teleportPlayer(to.x, to.z);
   toast(`Arrived at ${to.name}${fare ? ` (ticket ${fare} coins)` : ""}`);

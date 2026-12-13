@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { playerPose } from "../player/LocalPlayer";
 import { useGame } from "../store";
 import { onUiAction } from "../input";
-import { arrive, closeMetro, loadStations, travel, useAnnounce, useMetro } from "../game/metroTrip";
+import { buyTicket, closeMetro, loadStations, travel, useAnnounce, useMetro } from "../game/metroTrip";
+import { arriveAtPlatform, useStation } from "../game/stationFlow";
+import { toast } from "../game/progress";
 import { dist2d, fareFor, type Station } from "../game/metroTransport";
 import { formatDistance } from "../map/gps";
 
@@ -15,6 +17,7 @@ export function MetroView() {
   const coins = useGame((s) => s.game?.coins ?? 0);
   const [stations, setStations] = useState<Station[]>([]);
   const [picked, setPicked] = useState<Station>();
+  const inStation = useStation((s) => s.phase !== "none");
 
   useEffect(() => {
     if (!area) return;
@@ -43,7 +46,7 @@ export function MetroView() {
             <span style={{ width: `${Math.round((ride.along / Math.max(1, ride.total)) * 100)}%` }} />
           </div>
           {ride.atStation && performance.now() / 1000 < ride.dwellUntil && <span className="metro-stop" data-testid="metro-stop">● {ride.atStation}</span>}
-          <button onClick={() => arrive(ride.to)} data-testid="metro-skip">
+          <button onClick={() => arriveAtPlatform(ride.to)} data-testid="metro-skip">
             Skip ›
           </button>
         </div>
@@ -84,8 +87,19 @@ export function MetroView() {
             {formatDistance(dist2d(menuAt, picked))} · ticket 🪙 {fareFor(menuAt, picked)}
           </p>
           <div className="metro-actions">
-            <button disabled={coins < fareFor(menuAt, picked)} onClick={() => area && travel(area, menuAt, picked, "ride")} data-testid="metro-ride-btn">
-              Ride the train
+            <button
+              disabled={coins < fareFor(menuAt, picked)}
+              onClick={() => {
+                if (!area) return;
+                if (inStation && buyTicket(menuAt, picked)) {
+                  useStation.setState({ dest: picked });
+                  closeMetro();
+                  toast(`Ticket to ${picked.name} — go up to the platform and board`);
+                } else if (!inStation) travel(area, menuAt, picked, "ride");
+              }}
+              data-testid="metro-ride-btn"
+            >
+              {inStation ? "Buy ticket" : "Ride the train"}
             </button>
             <button disabled={coins < fareFor(menuAt, picked)} onClick={() => area && travel(area, menuAt, picked, "fast")} data-testid="metro-fast-btn">
               Fast-travel

@@ -1,4 +1,5 @@
 import { Canvas, useFrame } from "@react-three/fiber";
+import { StationView } from "./StationView";
 import { SmartNpcView } from "./SmartNpcView";
 import { StreetActionsView } from "./StreetActionsView";
 import { MetroRide } from "./MetroRide";
@@ -103,6 +104,7 @@ export function Game() {
               <MetroRide />
               {cityReady && <StreetActionsView />}
               {cityReady && <SmartNpcView />}
+              {cityReady && <StationView />}
               {cityReady && BENCH && <Bench />}
             </Physics>
             {cityReady && (TRAFFIC_COUNT ?? QUALITY[quality].traffic) > 0 && <Traffic area={area} count={TRAFFIC_COUNT ?? QUALITY[quality].traffic} />}

@@ -7,6 +7,7 @@
 // TODO-VERIFY: station size and look (Nagpur's stations each have their own design).
 
 import { useFrame } from "@react-three/fiber";
+import { cityColliders, citySurface } from "../ground";
 import { useRapier } from "@react-three/rapier";
 import { useEffect, useMemo, useState } from "react";
 import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Fog, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from "three";
@@ -102,6 +103,41 @@ function box(w: number, h: number, d: number, colour: Color, m: Matrix4) {
   g.setAttribute("color", new Float32BufferAttribute(c, 3));
   g.deleteAttribute("uv");
   return g;
+}
+
+// The station's local frame is centred at the rail/platform height (~7 m above the street), so the
+// concourse floor (about 1 m above the street) is well below the origin.
+export const CONCOURSE_Y = -5.6; // walkable concourse floor (local), ~1 m above the street
+export const PLATFORM_Y = 0.05; // walkable deck, up on the viaduct
+export const CONCOURSE_HALF = { x: 10.5, z: 21 };
+export const PLATFORM_HALF = { x: 8.3, z: 34 };
+
+/** The station's local frame -> world (x across, z along the track). */
+export function stationAt(s: { x: number; y: number; z: number; heading: number }, x: number, y: number, z: number): [number, number, number] {
+  return [s.x + Math.cos(s.heading) * x + Math.sin(s.heading) * z, s.y + y, s.z - Math.sin(s.heading) * x + Math.cos(s.heading) * z];
+}
+
+/** Flat walkable floors and bounding walls for the concourse and platform (metro2 MT1/MT2). */
+function stationColliders(s: MetroFile["stations"][number]) {
+  const out: { x: number; y: number; z: number; hx: number; hy: number; hz: number }[] = [];
+  const box = (lx: number, ly: number, lz: number, hx: number, hy: number, hz: number) => {
+    const [x, y, z] = stationAt(s, lx, ly, lz);
+    out.push({ x, y, z, hx, hy, hz });
+  };
+  const WALL_H = 1.6;
+  // Concourse: floor + four low walls.
+  box(0, CONCOURSE_Y - 0.3, 0, CONCOURSE_HALF.x, 0.3, CONCOURSE_HALF.z);
+  box(CONCOURSE_HALF.x, CONCOURSE_Y + WALL_H, 0, 0.3, WALL_H, CONCOURSE_HALF.z);
+  box(-CONCOURSE_HALF.x, CONCOURSE_Y + WALL_H, 0, 0.3, WALL_H, CONCOURSE_HALF.z);
+  box(0, CONCOURSE_Y + WALL_H, CONCOURSE_HALF.z, CONCOURSE_HALF.x, WALL_H, 0.3);
+  box(0, CONCOURSE_Y + WALL_H, -CONCOURSE_HALF.z, CONCOURSE_HALF.x, WALL_H, 0.3);
+  // Platform: a flat deck + four low walls so you can't fall off.
+  box(0, PLATFORM_Y - 0.2, 0, PLATFORM_HALF.x, 0.2, PLATFORM_HALF.z);
+  box(PLATFORM_HALF.x, PLATFORM_Y + WALL_H, 0, 0.3, WALL_H, PLATFORM_HALF.z);
+  box(-PLATFORM_HALF.x, PLATFORM_Y + WALL_H, 0, 0.3, WALL_H, PLATFORM_HALF.z);
+  box(0, PLATFORM_Y + WALL_H, PLATFORM_HALF.z, PLATFORM_HALF.x, WALL_H, 0.3);
+  box(0, PLATFORM_Y + WALL_H, -PLATFORM_HALF.z, PLATFORM_HALF.x, WALL_H, 0.3);
+  return out;
 }
 
 /** A station: side platforms, a roof in the line's colour, and the concourse slung under the deck. */
@@ -279,6 +315,17 @@ export function Metro({ area }: { area: string }) {
       const m = new Mesh(g, material);
       m.matrixAutoUpdate = false;
       root.add(m);
+      // Walkable floors and bounding walls for the concourse (near ground) and the platform (up on
+      // the deck), so you can walk round them (metro2 MT1/MT2). One per station name is enough, but a
+      // couple of extra on an interchange is harmless.
+      // Physics-only floors/walls for the concourse and platform. NOT in cityColliders — that set
+      // is the street's "ground", and the raised deck would hijack it for traffic and walkers below.
+      // The player stands on these by ordinary collision; inside a station its ground check uses any
+      // collider (LocalPlayer), and it's placed on each level by an exact-height teleport.
+      for (const c of stationColliders(s)) {
+        const q = new Quaternion().setFromAxisAngle(UP, s.heading);
+        colliders.push(world.createCollider(rapier.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z).setRotation(q)));
+      }
     }
     const pos = new Vector3(),
       rot = new Quaternion(),
@@ -330,7 +377,11 @@ export function Metro({ area }: { area: string }) {
   useEffect(
     () => () => {
       if (!built) return;
-      for (const c of built.colliders) world.removeCollider(c, false);
+      for (const c of built.colliders) {
+        cityColliders.delete(c.handle);
+        citySurface.delete(c.handle);
+        world.removeCollider(c, false);
+      }
       built.dispose();
     },
     [built, world],

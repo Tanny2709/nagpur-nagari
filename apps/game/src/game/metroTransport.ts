@@ -15,6 +15,8 @@ export interface Station {
   /** Line name -> that line's platform position, for routing a same-line ride. */
   onLine: Record<string, { x: number; y: number; z: number }>;
   lines: string[];
+  /** The platform's heading (radians), for the station's local frame (concourse/platform layout). */
+  heading: number;
 }
 
 export const FARE_BASE = 10;
@@ -25,7 +27,7 @@ export function stationsOf(metro: MetroFile | undefined): Station[] {
   const by = new Map<string, Station>();
   for (const s of metro?.stations ?? []) {
     let st = by.get(s.name);
-    if (!st) by.set(s.name, (st = { name: s.name, x: 0, y: 0, z: 0, onLine: {}, lines: [] }));
+    if (!st) by.set(s.name, (st = { name: s.name, x: 0, y: 0, z: 0, onLine: {}, lines: [], heading: s.heading }));
     st.onLine[s.line] = { x: s.x, y: s.y, z: s.z };
     if (!st.lines.includes(s.line)) st.lines.push(s.line);
   }

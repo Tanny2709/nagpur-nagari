@@ -88,7 +88,7 @@ export const playerPose = {
 };
 // For tests and the debug tools: the player's state from the browser console, and a way to move
 // them (on foot) to (x, z): held there in the air until the ground streams in, then put on it.
-let teleportTo: { x: number; z: number; y?: number } | undefined;
+let teleportTo: { x: number; z: number; y?: number; fixed?: boolean } | undefined;
 if (typeof window !== "undefined" && DEBUG_AT_START) {
   const w = window as unknown as { nagariPlayer: typeof playerPose; nagariTeleport: (x: number, z: number) => void };
   w.nagariPlayer = playerPose;
@@ -108,6 +108,8 @@ let debugGround: ((x: number, z: number) => number | undefined) | undefined;
 if (typeof window !== "undefined" && DEBUG_AT_START) (window as unknown as { nagariGround: (x: number, z: number) => number | undefined }).nagariGround = (x, z) => debugGround?.(x, z);
 /** Moves the player (on foot) to (x, z) next frame: the benchmark's stops. */
 export const teleportPlayer = (x: number, z: number) => void (teleportTo = { x, z });
+/** Place the player at an exact height (a Metro concourse/platform above the street). */
+export const teleportPlayerTo = (x: number, y: number, z: number) => void (teleportTo = { x, y, z, fixed: true });
 
 /** A vehicle to get straight onto (a carjack, P6): consumed next frame by the player. */
 let enterRequest: ParkedVehicle | undefined;
@@ -196,12 +198,14 @@ export function LocalPlayer() {
     playerPose.ready = true;
 
     if (teleportTo && !st.drive) {
-      const g = groundAt(rapierCtx, teleportTo.x, teleportTo.z);
-      teleportTo.y ??= pos.y;
-      rb.setTranslation({ x: teleportTo.x, y: g === undefined ? teleportTo.y : g + BODY_UP + 0.05, z: teleportTo.z }, true);
+      // `fixed` lands on an exact height (a Metro concourse/platform, which sit above the street, so
+      // the usual "highest ground" probe can't tell the levels apart); otherwise snap to the ground.
+      const g = teleportTo.fixed ? undefined : groundAt(rapierCtx, teleportTo.x, teleportTo.z);
+      const y = teleportTo.fixed ? teleportTo.y! + BODY_UP + 0.05 : g === undefined ? (teleportTo.y ??= pos.y) : g + BODY_UP + 0.05;
+      rb.setTranslation({ x: teleportTo.x, y, z: teleportTo.z }, true);
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
       [playerPose.x, playerPose.z] = [teleportTo.x, teleportTo.z];
-      if (g !== undefined) teleportTo = undefined;
+      if (teleportTo.fixed || g !== undefined) teleportTo = undefined;
       return;
     }
     // Fell through the world: put the player back at spawn.
@@ -315,7 +319,7 @@ export function LocalPlayer() {
       useGame.setState({ mode: "walk", vehicle: undefined });
     };
 
-    if (consumeInteract() && !input.frozen) {
+    if (!input.frozen && !input.inStation && consumeInteract()) {
       if (st.mode === "walk" && near && Number.isFinite(near.y)) getOn(near);
       else if (st.drive && Math.abs(st.drive.dyn.speed) < GET_OFF_BELOW) getOff(st.drive);
       else if (st.mode === "walk") useActivity.getState().near?.start();
