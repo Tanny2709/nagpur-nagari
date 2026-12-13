@@ -1,0 +1,58 @@
+[
+  {
+    "id": "restaurant-1",
+    "cat": "restaurant",
+    "text": "राव, झक्कास तर्री पोहा एकदम हाय घ्या!",
+    "gloss": "Buddy, the awesome tarri poha is really ready, take it!",
+    "voice": "man"
+  },
+  {
+    "id": "restaurant-2",
+    "cat": "restaurant",
+    "text": "ताई, संत्रे गोड हाय, घ्या ना!",
+    "gloss": "Sister, the oranges are sweet, come take them!",
+    "voice": "woman"
+  },
+  {
+    "id": "restaurant-3",
+    "cat": "restaurant",
+    "text": "भाऊ, एकदम लय मसालेदार चहा तयार हाय!",
+    "gloss": "Brother, the super spicy tea is totally ready!",
+    "voice": "man"
+  },
+  {
+    "id": "restaurant-4",
+    "cat": "restaurant",
+    "text": "साहेब, तर्री चटनी बघा, झक्कास हाय!",
+    "gloss": "Sir, check the tarri chutney, it's first class!",
+    "voice": "woman"
+  },
+  {
+    "id": "restaurant-5",
+    "cat": "restaurant",
+    "text": "राव, इथे काय स्पेशल हाय? तर्री पोहा!",
+    "gloss": "Buddy, what's special here? Tarri poha!",
+    "voice": "man"
+  },
+  {
+    "id": "restaurant-6",
+    "cat": "restaurant",
+    "text": "ताई, एकदम ताजे संत्रे घ्या, लय गोड!",
+    "gloss": "Sister, grab the totally fresh oranges, super sweet!",
+    "voice": "woman"
+  },
+  {
+    "id": "restaurant-7",
+    "cat": "restaurant",
+    "text": "भाऊ, झक्कास चहा घ्या, थंड हाय!",
+    "gloss": "Brother, take the awesome tea, it's hot!",
+    "voice": "man"
+  },
+  {
+    "id": "restaurant-8",
+    "cat": "restaurant",
+    "text": "साहेब, या इथे, तर्री पोहा तयार हाय!",
+    "gloss": "Sir, come here, the tarri poha is ready!",
+    "voice": "woman"
+  }
+]

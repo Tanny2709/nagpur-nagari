@@ -1,0 +1,58 @@
+[
+  {
+    "id": "store-1",
+    "cat": "store",
+    "text": "आता तर्री पोहा घ्या भाऊ एकदम",
+    "gloss": "Now take the tarri poha, brother, it's spot on.",
+    "voice": "man"
+  },
+  {
+    "id": "store-2",
+    "cat": "store",
+    "text": "काय राव, संत्रे ताजे हाय झक्कास",
+    "gloss": "What's up buddy, the oranges are fresh, top class.",
+    "voice": "woman"
+  },
+  {
+    "id": "store-3",
+    "cat": "store",
+    "text": "ताई, चहा एकदम कडक लय घ्या",
+    "gloss": "Sister, the tea is really strong, take it.",
+    "voice": "man"
+  },
+  {
+    "id": "store-4",
+    "cat": "store",
+    "text": "साहेब, दाल तेल लय घ्या या",
+    "gloss": "Sir, get the lentils and oil, plenty, come on.",
+    "voice": "woman"
+  },
+  {
+    "id": "store-5",
+    "cat": "store",
+    "text": "भाऊ, शक्कर लय सस्ती मिळेल एकदम",
+    "gloss": "Brother, sugar's cheap, you'll get it for sure.",
+    "voice": "man"
+  },
+  {
+    "id": "store-6",
+    "cat": "store",
+    "text": "राव, बघा नवीन मसाले आले झक्कास",
+    "gloss": "Buddy, look, new spices arrived, awesome.",
+    "voice": "woman"
+  },
+  {
+    "id": "store-7",
+    "cat": "store",
+    "text": "ताई, पाणी थंड लय घ्या या",
+    "gloss": "Sister, cold water's plenty, take it, come.",
+    "voice": "man"
+  },
+  {
+    "id": "store-8",
+    "cat": "store",
+    "text": "साहेब, मसूर दाल लय ताजा एकदम",
+    "gloss": "Sir, fresh masoor dal, plenty, absolutely.",
+    "voice": "woman"
+  }
+]

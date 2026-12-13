@@ -1,0 +1,58 @@
+[
+  {
+    "id": "snacks-1",
+    "cat": "snacks",
+    "text": "राव, तर्री पोहा एकदम झक्कास हाय!",
+    "gloss": "Hey buddy, the tarri poha is absolutely top-notch!",
+    "voice": "man"
+  },
+  {
+    "id": "snacks-2",
+    "cat": "snacks",
+    "text": "भाऊ, समोसा गरम घ्या, लय चव!",
+    "gloss": "Brother, grab a hot samosa, it's super tasty!",
+    "voice": "man"
+  },
+  {
+    "id": "snacks-3",
+    "cat": "snacks",
+    "text": "ताई, भाकरवडी ताजा हाय, बघा कसे!",
+    "gloss": "Sister, the bhakarvadi's fresh, just look!",
+    "voice": "man"
+  },
+  {
+    "id": "snacks-4",
+    "cat": "snacks",
+    "text": "साहेब, तर्री लय तीख हाय, घ्या न!",
+    "gloss": "Sir, the tarri's really spicy, take it!",
+    "voice": "man"
+  },
+  {
+    "id": "snacks-5",
+    "cat": "snacks",
+    "text": "या राव, पोहा घ्या, पेट भरल जाईल!",
+    "gloss": "Come on buddy, get the poha, you'll fill up!",
+    "voice": "man"
+  },
+  {
+    "id": "snacks-6",
+    "cat": "snacks",
+    "text": "काय भाऊ, समोसा नाही घेतलं का?",
+    "gloss": "What brother, didn't you take a samosa?",
+    "voice": "man"
+  },
+  {
+    "id": "snacks-7",
+    "cat": "snacks",
+    "text": "एकदम मस्त भाकरवडी, ताई मान्यसील नक्की!",
+    "gloss": "Totally awesome bhakarvadi, sister will definitely like it!",
+    "voice": "man"
+  },
+  {
+    "id": "snacks-8",
+    "cat": "snacks",
+    "text": "झक्कास तर्री पोहा, साहेब एकदा घ्या!",
+    "gloss": "First-class tarri poha, sir, try it once!",
+    "voice": "man"
+  }
+]

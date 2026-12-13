@@ -1,0 +1,58 @@
+[
+  {
+    "id": "greet-1",
+    "cat": "greet",
+    "text": "अरे राव, काय चाललंय आज भाऊ?",
+    "gloss": "Hey buddy, how's it going today?",
+    "voice": "man"
+  },
+  {
+    "id": "greet-2",
+    "cat": "greet",
+    "text": "ताई, तर्री पोहा एकदम झक्कास हाय!",
+    "gloss": "Sister, the tarri poha is absolutely top‑notch!",
+    "voice": "woman"
+  },
+  {
+    "id": "greet-3",
+    "cat": "greet",
+    "text": "साहेब, संत्रे ताजे घ्या, गोड लय!",
+    "gloss": "Sir, grab fresh oranges — they're super sweet!",
+    "voice": "man"
+  },
+  {
+    "id": "greet-4",
+    "cat": "greet",
+    "text": "या भाऊ, चहा घ्या, एकदम कडक!",
+    "gloss": "Come brother, have some tea — it's really strong!",
+    "voice": "woman"
+  },
+  {
+    "id": "greet-5",
+    "cat": "greet",
+    "text": "बघा राव, रस्तेवर लय भीड हाय!",
+    "gloss": "Look buddy, the street's packed solid!",
+    "voice": "man"
+  },
+  {
+    "id": "greet-6",
+    "cat": "greet",
+    "text": "अरे ताई, काय झालंय आज ताई?",
+    "gloss": "Hey sister, what happened today, sister?",
+    "voice": "woman"
+  },
+  {
+    "id": "greet-7",
+    "cat": "greet",
+    "text": "हाय राव, एकदम झक्कास दिवस हाय!",
+    "gloss": "Hey buddy, it's a totally awesome day!",
+    "voice": "man"
+  },
+  {
+    "id": "greet-8",
+    "cat": "greet",
+    "text": "घ्या साहेब, तर्री पोहा तयार हाय!",
+    "gloss": "Take it, sir, the tarri poha's ready!",
+    "voice": "woman"
+  }
+]

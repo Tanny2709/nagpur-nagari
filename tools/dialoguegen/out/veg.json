@@ -1,0 +1,58 @@
+[
+  {
+    "id": "veg-1",
+    "cat": "veg",
+    "text": "आता ताजे भाज्या घ्या, एकदम झक्कास हाय!",
+    "gloss": "Come take fresh veggies — they're top‑notch!",
+    "voice": "woman"
+  },
+  {
+    "id": "veg-2",
+    "cat": "veg",
+    "text": "राव, बघा कसे हिरवे मिरची लय आहेत!",
+    "gloss": "Buddy, look how green the chilies are!",
+    "voice": "woman"
+  },
+  {
+    "id": "veg-3",
+    "cat": "veg",
+    "text": "ताई, संत्रे घ्या, मीठ गोड हायेत!",
+    "gloss": "Sister, grab oranges — sweet as honey!",
+    "voice": "woman"
+  },
+  {
+    "id": "veg-4",
+    "cat": "veg",
+    "text": "साहेब, कांदे ताजे आहेत, लय घ्या!",
+    "gloss": "Sir, onions are fresh, take a lot!",
+    "voice": "woman"
+  },
+  {
+    "id": "veg-5",
+    "cat": "veg",
+    "text": "या भाऊ, भोपळा एकदम नर्म हाय!",
+    "gloss": "Hey brother, pumpkin’s perfectly tender!",
+    "voice": "woman"
+  },
+  {
+    "id": "veg-6",
+    "cat": "veg",
+    "text": "बघा, टमाटू लय लाल आहेत, घ्या!",
+    "gloss": "See, tomatoes are bright red, take them!",
+    "voice": "woman"
+  },
+  {
+    "id": "veg-7",
+    "cat": "veg",
+    "text": "राव, ककडी ताजे आहे, एकदम कुरकुरी!",
+    "gloss": "Buddy, cucumber’s fresh, super crunchy!",
+    "voice": "woman"
+  },
+  {
+    "id": "veg-8",
+    "cat": "veg",
+    "text": "ताई, शिमला मिरची लय तीखी हाय, घ्या!",
+    "gloss": "Sister, bell peppers are spicy hot, take them!",
+    "voice": "woman"
+  }
+]

@@ -1,0 +1,58 @@
+[
+  {
+    "id": "fruit-1",
+    "cat": "fruit",
+    "text": "भाऊ संत्रे लय गोड हाय, घ्या ना!",
+    "gloss": "Brother, the oranges are super sweet, take them!",
+    "voice": "man"
+  },
+  {
+    "id": "fruit-2",
+    "cat": "fruit",
+    "text": "राव इथे ये, ताजे संत्रे बघा!",
+    "gloss": "Buddy, come here, look at these fresh oranges!",
+    "voice": "man"
+  },
+  {
+    "id": "fruit-3",
+    "cat": "fruit",
+    "text": "साहेब एकदम झक्कास संत्रे हाय, चखून बघा!",
+    "gloss": "Sir, absolutely top-class oranges, taste and see!",
+    "voice": "man"
+  },
+  {
+    "id": "fruit-4",
+    "cat": "fruit",
+    "text": "ताई या इथे, संत्रे इतके गोड की मन भरेल!",
+    "gloss": "Sister, come here, oranges so sweet your heart'll be full!",
+    "voice": "man"
+  },
+  {
+    "id": "fruit-5",
+    "cat": "fruit",
+    "text": "भाऊ दर काही लय सस्ता, संत्रे घ्या!",
+    "gloss": "Brother, everything's damn cheap, grab the oranges!",
+    "voice": "man"
+  },
+  {
+    "id": "fruit-6",
+    "cat": "fruit",
+    "text": "आजच तोडलेले संत्रे हाय, एकदम ताजे!",
+    "gloss": "Picked today, completely fresh!",
+    "voice": "man"
+  },
+  {
+    "id": "fruit-7",
+    "cat": "fruit",
+    "text": "राव संत्रे घेऊन जा, मला लय आनंद होईल!",
+    "gloss": "Buddy, take oranges, I'll be really happy!",
+    "voice": "man"
+  },
+  {
+    "id": "fruit-8",
+    "cat": "fruit",
+    "text": "साहेब आखिरी टोकरी हाय, लवकर घ्या!",
+    "gloss": "Sir, last basket left, take it quick!",
+    "voice": "man"
+  }
+]

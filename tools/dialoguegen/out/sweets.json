@@ -1,0 +1,58 @@
+[
+  {
+    "id": "sweets-1",
+    "cat": "sweets",
+    "text": "भाऊ पेढा घ्या एकदम झक्कास हाय",
+    "gloss": "Brother, take pedha — it's absolutely first-class!",
+    "voice": "man"
+  },
+  {
+    "id": "sweets-2",
+    "cat": "sweets",
+    "text": "ताई बर्फी ताजीच हाय बघा",
+    "gloss": "Sister, barfi's fresh — just look!",
+    "voice": "man"
+  },
+  {
+    "id": "sweets-3",
+    "cat": "sweets",
+    "text": "राव लडू लय गोड हाय घ्या ना",
+    "gloss": "Buddy, ladoos are super sweet — take some!",
+    "voice": "man"
+  },
+  {
+    "id": "sweets-4",
+    "cat": "sweets",
+    "text": "साहेब पेढा बघा मुखात येईल",
+    "gloss": "Sir, check the pedha — melts in your mouth!",
+    "voice": "man"
+  },
+  {
+    "id": "sweets-5",
+    "cat": "sweets",
+    "text": "काय राव मीठा आवडत का पेढा घ्या",
+    "gloss": "What's up buddy, like sweets? Grab a pedha!",
+    "voice": "man"
+  },
+  {
+    "id": "sweets-6",
+    "cat": "sweets",
+    "text": "एकदम ताजे बर्फी हाय भाऊ घ्या",
+    "gloss": "Completely fresh barfi, brother — take it!",
+    "voice": "man"
+  },
+  {
+    "id": "sweets-7",
+    "cat": "sweets",
+    "text": "झक्कास लडू हाय ताई घ्या ना",
+    "gloss": "Top-class ladoos, sister — please take!",
+    "voice": "man"
+  },
+  {
+    "id": "sweets-8",
+    "cat": "sweets",
+    "text": "या राव पेढा चाखून बघा",
+    "gloss": "Come buddy, taste-test the pedha!",
+    "voice": "man"
+  }
+]

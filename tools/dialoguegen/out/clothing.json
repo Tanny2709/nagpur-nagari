@@ -1,0 +1,58 @@
+[
+  {
+    "id": "clothing-1",
+    "cat": "clothing",
+    "text": "आता या ताई, नवीन साडी बघा!",
+    "gloss": "Come now sister, check out the new sarees!",
+    "voice": "woman"
+  },
+  {
+    "id": "clothing-2",
+    "cat": "clothing",
+    "text": "एकदम झक्कास पॅटर्न हाय, घ्या ना!",
+    "gloss": "Absolutely superb pattern, go on take it!",
+    "voice": "woman"
+  },
+  {
+    "id": "clothing-3",
+    "cat": "clothing",
+    "text": "राव, लय सस्ते कपडे मिळतील इथे!",
+    "gloss": "Buddy, you'll get very cheap clothes here!",
+    "voice": "woman"
+  },
+  {
+    "id": "clothing-4",
+    "cat": "clothing",
+    "text": "भाऊ, रंग-बिरंगी साडी पाहा, मन खुश होईल!",
+    "gloss": "Brother, look at the colorful sarees, you'll be delighted!",
+    "voice": "woman"
+  },
+  {
+    "id": "clothing-5",
+    "cat": "clothing",
+    "text": "साहेब, स्पेशल काँजीवरम आलेला हाय, बघा एकदा!",
+    "gloss": "Sir, a special Kanjivaram has arrived, just take a look!",
+    "voice": "woman"
+  },
+  {
+    "id": "clothing-6",
+    "cat": "clothing",
+    "text": "ताई, या इथे बसा, चहा पण देईन!",
+    "gloss": "Sister, come sit here, I'll even serve tea!",
+    "voice": "woman"
+  },
+  {
+    "id": "clothing-7",
+    "cat": "clothing",
+    "text": "काय रे, कपडे घ्यायचे नाहीत का?",
+    "gloss": "What man, don't you want any clothes?",
+    "voice": "woman"
+  },
+  {
+    "id": "clothing-8",
+    "cat": "clothing",
+    "text": "एकदम नवा कलेक्शन हाय, लवकर या!",
+    "gloss": "Brand new collection, come quick!",
+    "voice": "woman"
+  }
+]

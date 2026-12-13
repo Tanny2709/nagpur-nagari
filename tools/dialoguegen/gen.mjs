@@ -34,7 +34,7 @@ if (!API_KEY) {
 }
 
 const BASE_URL = "https://integrate.api.nvidia.com/v1";
-const MODEL = "nvidia/nemotron-ultra-253b-v1"; // Nemotron Ultra (OpenAI-compatible endpoint)
+const MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
 
 // All the vendor/NPC categories the game uses.
 const CATEGORIES = {
@@ -90,9 +90,9 @@ async function generate(cat, meta, count) {
     body: JSON.stringify({
       model: MODEL,
       messages: [{ role: "user", content: prompt }],
-      temperature: 0.9,
+      temperature: 1,
       top_p: 0.95,
-      max_tokens: 2048,
+      max_tokens: 4096,
     }),
   });
 

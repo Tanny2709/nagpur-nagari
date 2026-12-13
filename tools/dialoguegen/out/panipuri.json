@@ -1,0 +1,58 @@
+[
+  {
+    "id": "panipuri-1",
+    "cat": "panipuri",
+    "text": "आता या भाऊ, एकदम पाणीपुरी घ्या!",
+    "gloss": "Come on brother, take the pani puri — it's spot on!",
+    "voice": "woman"
+  },
+  {
+    "id": "panipuri-2",
+    "cat": "panipuri",
+    "text": "झक्कास लय मसालेदार पाणीपुरी, ताई घ्या!",
+    "gloss": "Top‑notch spicy pani puri, sister, grab some!",
+    "voice": "woman"
+  },
+  {
+    "id": "panipuri-3",
+    "cat": "panipuri",
+    "text": "राव, काय बघत आहेस? घ्या ना!",
+    "gloss": "Hey buddy, what are you looking at? Take it!",
+    "voice": "woman"
+  },
+  {
+    "id": "panipuri-4",
+    "cat": "panipuri",
+    "text": "साहेब, एकदम ताजे पाणीपुरी तयार हाय!",
+    "gloss": "Sir, the pani puri is freshly made right now!",
+    "voice": "woman"
+  },
+  {
+    "id": "panipuri-5",
+    "cat": "panipuri",
+    "text": "भाऊ, तर्री मिरची लय आहे, घ्या!",
+    "gloss": "Brother, the tarri chili is really hot, take it!",
+    "voice": "woman"
+  },
+  {
+    "id": "panipuri-6",
+    "cat": "panipuri",
+    "text": "ताई, संत्रे सारखे गोड पाणीपुरी घ्या!",
+    "gloss": "Sister, sweet pani puri like oranges, take it!",
+    "voice": "woman"
+  },
+  {
+    "id": "panipuri-7",
+    "cat": "panipuri",
+    "text": "या रे, झक्कास चटपट पाणीपुरी घ्या!",
+    "gloss": "Come on, awesome quick pani puri, grab it!",
+    "voice": "woman"
+  },
+  {
+    "id": "panipuri-8",
+    "cat": "panipuri",
+    "text": "एकदम लय मजा येईल, घ्या भाऊ!",
+    "gloss": "Totally loads of fun, take it brother!",
+    "voice": "woman"
+  }
+]

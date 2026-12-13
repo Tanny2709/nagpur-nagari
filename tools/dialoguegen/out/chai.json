@@ -1,0 +1,58 @@
+[
+  {
+    "id": "chai-1",
+    "cat": "chai",
+    "text": "आता चहा घ्या राव, एकदम झक्कास!",
+    "gloss": "Here, have some tea, buddy — it's top‑notch!",
+    "voice": "man"
+  },
+  {
+    "id": "chai-2",
+    "cat": "chai",
+    "text": "भाऊ, तर्री पोहा लय चांगला हाय!",
+    "gloss": "Brother, the tarri poha is really tasty!",
+    "voice": "man"
+  },
+  {
+    "id": "chai-3",
+    "cat": "chai",
+    "text": "ताई, संत्रे घ्या, गोड लय हाय!",
+    "gloss": "Sister, take the oranges, they're super sweet!",
+    "voice": "man"
+  },
+  {
+    "id": "chai-4",
+    "cat": "chai",
+    "text": "साहेब, चहा तयार हाय, या घ्या!",
+    "gloss": "Sir, the tea's ready, come grab it!",
+    "voice": "man"
+  },
+  {
+    "id": "chai-5",
+    "cat": "chai",
+    "text": "काय राव, चहा पिऊन बघा, मजा येईल!",
+    "gloss": "What's up, mate? Try the tea, you'll love it!",
+    "voice": "man"
+  },
+  {
+    "id": "chai-6",
+    "cat": "chai",
+    "text": "एकदम कडक चहा, घ्या तर खूप चांगले!",
+    "gloss": "Absolutely strong tea, take it — it's great!",
+    "voice": "man"
+  },
+  {
+    "id": "chai-7",
+    "cat": "chai",
+    "text": "राव, तर्री पोहा घ्या, पेट भरल जाईल!",
+    "gloss": "Buddy, grab the tarri poha, it'll fill you up!",
+    "voice": "man"
+  },
+  {
+    "id": "chai-8",
+    "cat": "chai",
+    "text": "आता या, चहा घ्या, लय थंड हाय!",
+    "gloss": "Come on, have the tea, it's really refreshing!",
+    "voice": "man"
+  }
+]

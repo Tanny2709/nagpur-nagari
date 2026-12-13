@@ -1,0 +1,58 @@
+[
+  {
+    "id": "auto-1",
+    "cat": "auto",
+    "text": "आता काय सर्व्हिस हवा, राव?",
+    "gloss": "What service you need now, buddy?",
+    "voice": "man"
+  },
+  {
+    "id": "auto-2",
+    "cat": "auto",
+    "text": "तेल बदलला तर गाडी झक्कास चालेल!",
+    "gloss": "Change the oil and the car runs perfect!",
+    "voice": "man"
+  },
+  {
+    "id": "auto-3",
+    "cat": "auto",
+    "text": "पाच मिनिटात सर्व्हिस पूर्ण, बघा!",
+    "gloss": "Service done in five minutes, look!",
+    "voice": "man"
+  },
+  {
+    "id": "auto-4",
+    "cat": "auto",
+    "text": "इंजिन आवाज करत हाय का, भाऊ?",
+    "gloss": "Engine making noise, brother?",
+    "voice": "man"
+  },
+  {
+    "id": "auto-5",
+    "cat": "auto",
+    "text": "असली पार्ट्स फक्त इथे मिळेल, साहेब!",
+    "gloss": "Genuine parts only here, sir!",
+    "voice": "man"
+  },
+  {
+    "id": "auto-6",
+    "cat": "auto",
+    "text": "नागपूरचा सर्व्हिस एकदम लय हाय!",
+    "gloss": "Nagpur service is totally top-class!",
+    "voice": "man"
+  },
+  {
+    "id": "auto-7",
+    "cat": "auto",
+    "text": "गाडी उभ्या ठेवा, मी बघतो!",
+    "gloss": "Park the car, I'll check it!",
+    "voice": "man"
+  },
+  {
+    "id": "auto-8",
+    "cat": "auto",
+    "text": "पुढचं सर्व्हिस विसरू नका, राव!",
+    "gloss": "Don't forget the next service, buddy!",
+    "voice": "man"
+  }
+]
