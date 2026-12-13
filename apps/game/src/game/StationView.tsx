@@ -10,6 +10,7 @@ import { DEBUG_AT_START } from "../debug";
 import { teleportPlayerTo } from "../player/LocalPlayer";
 import { playerPose } from "../player/LocalPlayer";
 import { markerDist, markers, stepStation, useStation } from "./stationFlow";
+import { usePlayerCtx } from "./playerContext";
 
 /** Reach (m) to use a marker. */
 const REACH_M = 3.2;
@@ -67,8 +68,9 @@ export function StationView() {
     const prompt = near && { label: near.label, act: near.act };
     if (prompt?.label !== useStation.getState().prompt?.label) useStation.setState({ prompt });
 
-    // E acts on the nearest marker (LocalPlayer yields the key while in a station).
-    if (!inEscalator && near && consumeInteract()) near.act();
+    // E acts on the nearest marker — only when not on an escalator and player has control.
+    const ctx = usePlayerCtx.getState().ctx;
+    if (!inEscalator && near && (ctx === "CONCOURSE" || ctx === "PLATFORM") && consumeInteract()) near.act();
   });
 
   return <primitive object={pool.g} />;

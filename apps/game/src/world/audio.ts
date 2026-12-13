@@ -4,6 +4,9 @@
 
 let ctx: AudioContext | undefined;
 let master: GainNode | undefined;
+/** Gain node between street NPC voices and master — set to 0 while in station/riding. */
+let streetGain: GainNode | undefined;
+let _streetMuted = false;
 let on = true;
 let paused = false;
 
@@ -21,6 +24,30 @@ export function audio(): { ctx: AudioContext; master: GainNode } | undefined {
   if (ctx.state === "suspended") void ctx.resume();
   return ctx.state === "running" ? { ctx, master: master! } : undefined;
 }
+
+/**
+ * The street NPC audio sub-bus — voices, chatter and horns that belong to the street world.
+ * Muted (gain → 0) while the player is in a station or riding the Metro.
+ */
+export function streetAudio(): { ctx: AudioContext; bus: GainNode } | undefined {
+  const a = audio();
+  if (!a) return undefined;
+  if (!streetGain) {
+    streetGain = a.ctx.createGain();
+    streetGain.gain.value = _streetMuted ? 0 : 1;
+    streetGain.connect(a.master);
+  }
+  return { ctx: a.ctx, bus: streetGain };
+}
+
+/** Mute/unmute the street audio bus with a 150 ms fade (called by playerContext.ts). */
+export function setStreetMuted(muted: boolean) {
+  _streetMuted = muted;
+  if (!streetGain || !ctx) return;
+  streetGain.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.15);
+}
+
+export const isStreetMuted = () => _streetMuted;
 
 /** Where the listener (camera) is, so non-3D sound (the Web Speech voices) can fade with distance. */
 export const listenerPos = { x: 0, y: 0, z: 0 };

@@ -7,12 +7,13 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { playerPose, teleportPlayer } from "../player/LocalPlayer";
+import { teleportPlayerTo } from "../player/LocalPlayer";
 import { playLine } from "../world/voiceClips";
 import { announceId, STATION_MARATHI, type VoiceLine } from "../world/voiceLines";
 import { pointAt } from "./metroTransport";
 import { DWELL_S, duckMetroMusic, RIDE_SPEED, useAnnounce, useMetro } from "./metroTrip";
 import { arriveAtPlatform } from "./stationFlow";
+import { setPlayerCtx } from "./playerContext";
 
 const COACH_M = 22;
 const COACHES = 3;
@@ -54,19 +55,14 @@ export function MetroRide() {
   const tmp = useMemo(() => ({ a: new Vector3(), b: new Vector3(), side: new Vector3(), up: new Vector3(0, 1, 0) }), []);
 
   useEffect(() => {
-    return () => {
-      playerPose.externalCamera = false;
-      train.g.visible = false;
-    };
+    return () => { train.g.visible = false; };
   }, [train]);
 
   useFrame((_, dt) => {
     if (!ride) {
-      playerPose.externalCamera = false;
       train.g.visible = false;
       return;
     }
-    playerPose.externalCamera = true;
     train.g.visible = true;
     const nowS = performance.now() / 1000;
     // Bring the music back once an announcement has finished.
@@ -110,9 +106,11 @@ export function MetroRide() {
       c.rotation.y = Math.atan2(x - bx, z - bz);
     });
 
-    // Move the player under the train so the city streams in here.
-    const [px, , pz] = pointAt(ride.path, ride.cum, lead);
-    teleportPlayer(px, pz);
+    // Keep the player at the train's world position so city chunks stream correctly.
+    // Use the full [x, y, z] from the track — the y is the elevated rail height (~7 m),
+    // not street level, which is what caused players to fall out of the train.
+    const [px, py, pz] = pointAt(ride.path, ride.cum, lead);
+    teleportPlayerTo(px, py + 1, pz);
 
     // Camera: cycle the three views; show the external view when pulling into a station.
     const nearStop = dwelling || (upcoming && upcoming.along - ride.along < 40);
@@ -144,7 +142,7 @@ export function MetroRide() {
     }
 
     if (ride.along >= ride.total - 0.5) {
-      playerPose.externalCamera = false;
+      setPlayerCtx("ALIGHTING"); // externalCamera off, brief freeze, auto-advances to PLATFORM
       arriveAtPlatform(ride.to);
     } else useMetro.setState({ ride: { ...ride } });
   });
