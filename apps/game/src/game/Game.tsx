@@ -107,13 +107,13 @@ export function Game() {
               {cityReady && <SmartNpcView />}
               {cityReady && <StationView />}
               {cityReady && BENCH && <Bench />}
+              <CheatRapierBridge />
             </Physics>
             {cityReady && (TRAFFIC_COUNT ?? QUALITY[quality].traffic) > 0 && <Traffic area={area} count={TRAFFIC_COUNT ?? QUALITY[quality].traffic} />}
             {cityReady && (PEOPLE_COUNT ?? QUALITY[quality].people) > 0 && <Pedestrians area={area} count={PEOPLE_COUNT ?? QUALITY[quality].people} />}
           </Suspense>
         )}
         {area && cityReady && <AmbienceView area={area} />}
-        <CheatRapierBridge />
         <FpsMeter />
         <PhotoTaker />
         <Listener />
