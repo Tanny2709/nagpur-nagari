@@ -261,6 +261,11 @@ export function World({ area }: { area: string }) {
   return <primitive object={root} />;
 }
 
+// Surfaces that receive sun shadows (plan R1).
+const SHADOW_RECEIVE = new Set(["terrain", "asphalt", "footpath", "median", "deck", "concrete", "park"]);
+// Structures that cast shadows onto the ground.
+const SHADOW_CAST = new Set(["building", "concrete", "deck"]);
+
 /** Swaps in real materials, and returns the solid meshes (the ones that need colliders). */
 function prepareTile(scene: Group): Mesh[] {
   scene.updateMatrixWorld(true);
@@ -272,6 +277,8 @@ function prepareTile(scene: Group): Mesh[] {
     const mat = CITY_MATERIALS[name];
     if (mat) mesh.material = mat;
     mesh.matrixAutoUpdate = false; // static city
+    mesh.castShadow = SHADOW_CAST.has(name);
+    mesh.receiveShadow = SHADOW_RECEIVE.has(name);
     if (SOLID.has(name) && mesh.geometry.getIndex()) solid.push(mesh);
   });
   return solid;

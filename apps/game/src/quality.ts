@@ -18,14 +18,36 @@ export interface QualityPreset {
   traffic: number;
   /** People walking the streets. */
   people: number;
+  /** Sun casts PCFSoft shadow maps (plan R1). */
+  shadows: boolean;
+  /** Orthographic shadow camera half-extent in metres (how far shadows reach from the player). */
+  shadowDist: number;
+  /** Shadow map resolution (each side). */
+  shadowMapSize: number;
+  /** Post-processing bloom on night lights and signs. */
+  bloom: boolean;
+  /** Screen-space ambient occlusion (adds corner darkness, costs ~1–2 ms on GPU). */
+  ao: boolean;
 }
 
 // Agent counts are the biggest frame-rate lever (each vehicle and walker is simulated every frame).
 // Kept moderate so the streets feel busy near you without stalling on the large Phase 2 area.
 export const QUALITY: Record<Quality, QualityPreset> = {
-  low: { label: "Low (older phones)", dpr: 1, antialias: false, fogFar: 420, surfaceDetail: false, treeStride: 2, traffic: 45, people: 40 },
-  medium: { label: "Medium (phones)", dpr: [1, 1.25], antialias: false, fogFar: 560, surfaceDetail: true, treeStride: 1, traffic: 75, people: 75 },
-  high: { label: "High (laptops)", dpr: [1, 1.5], antialias: true, fogFar: 700, surfaceDetail: true, treeStride: 1, traffic: 120, people: 130 },
+  low: {
+    label: "Low (older phones)", dpr: 1, antialias: false, fogFar: 420,
+    surfaceDetail: false, treeStride: 2, traffic: 45, people: 40,
+    shadows: false, shadowDist: 0, shadowMapSize: 0, bloom: false, ao: false,
+  },
+  medium: {
+    label: "Medium (phones)", dpr: [1, 1.25], antialias: false, fogFar: 560,
+    surfaceDetail: true, treeStride: 1, traffic: 75, people: 75,
+    shadows: true, shadowDist: 60, shadowMapSize: 1024, bloom: true, ao: false,
+  },
+  high: {
+    label: "High (laptops)", dpr: [1, 1.5], antialias: true, fogFar: 700,
+    surfaceDetail: true, treeStride: 1, traffic: 120, people: 130,
+    shadows: true, shadowDist: 120, shadowMapSize: 2048, bloom: true, ao: true,
+  },
 };
 
 export const QUALITY_ORDER: Quality[] = ["low", "medium", "high"];

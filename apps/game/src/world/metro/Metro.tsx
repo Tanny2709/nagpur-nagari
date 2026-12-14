@@ -253,7 +253,11 @@ export function Metro({ area }: { area: string }) {
       const tracks = runningTracks(line.tracks);
       const chunks = new Map<string, number[][]>();
       for (const t of tracks) viaduct(t, chunks);
-      for (const m of chunkMeshes(chunks, material)) root.add(m);
+      for (const m of chunkMeshes(chunks, material)) {
+        m.castShadow = true;
+        m.receiveShadow = true;
+        root.add(m);
+      }
       // Piers along each track, shared where the line's two tracks run side by side.
       const piers: [number, number, number, number][] = [];
       const pierAt = new Matrix4();
@@ -314,6 +318,8 @@ export function Metro({ area }: { area: string }) {
       const g = stationGeometry(s, colours[Math.max(0, li)], columns);
       const m = new Mesh(g, material);
       m.matrixAutoUpdate = false;
+      m.castShadow = true;
+      m.receiveShadow = true;
       root.add(m);
       // Walkable floors and bounding walls for the concourse (near ground) and the platform (up on
       // the deck), so you can walk round them (metro2 MT1/MT2). One per station name is enough, but a

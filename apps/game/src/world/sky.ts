@@ -74,6 +74,11 @@ export const skyUniform = { value: new Color("#f2d3a2") };
 /** Shared by the facade shader (cityNight) and the street lights. */
 export const nightUniform = { value: skyAt(START_HOUR).night };
 
+// Live sun state — updated every frame by DayNight.tsx for shadow CSM and env maps.
+export const liveSunDir = new Vector3(0, 1, 0);
+export const liveSunColor = new Color("#ffe2b8");
+export const liveSunIntensity = { value: 2.2 };
+
 export function formatClock(hour: number): string {
   const h = wrap(hour);
   const m = Math.floor((h % 1) * 60);

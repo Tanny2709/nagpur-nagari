@@ -9,7 +9,7 @@ import { ChallengeView } from "./ChallengeView";
 import { ActivitiesView } from "./ActivitiesView";
 import { Physics } from "@react-three/rapier";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Vector3 } from "three";
+import { AgXToneMapping, PCFSoftShadowMap, Vector3 } from "three";
 import { listen, setAudioPaused, setSoundOn } from "../world/audio";
 import { bindCameraDrag } from "../input";
 import { CITY_AREAS } from "../config";
@@ -34,6 +34,8 @@ import { cameraDir } from "../map/draw";
 import { photoListeners, photoRequest } from "../ui/Phone";
 import { dayClock, formatClock } from "../world/sky";
 import { CheatRapierBridge } from "../ui/CheatPanel";
+import { PostFX } from "../world/PostFX";
+import { InteractFocus } from "./InteractFocus";
 
 export function Game() {
   const quality = useGame((s) => s.settings.quality);
@@ -70,8 +72,16 @@ export function Game() {
           antialias: QUALITY[quality].antialias,
           powerPreference: "high-performance",
         }}
+        shadows={QUALITY[quality].shadows ? "soft" : false}
         camera={{ fov: 60, near: 0.1, far: 1500, position: [0, 6, 20] }}
         onCreated={({ gl }) => {
+          // AgX tone mapping: warmer, filmic look without blown highlights (plan R1).
+          gl.toneMapping = AgXToneMapping;
+          gl.toneMappingExposure = 0.92;
+          if (QUALITY[quality].shadows) {
+            gl.shadowMap.enabled = true;
+            gl.shadowMap.type = PCFSoftShadowMap;
+          }
           gl.domElement.addEventListener("webglcontextlost", (e) => {
             e.preventDefault();
             setLost(true);
@@ -79,7 +89,7 @@ export function Game() {
           gl.domElement.addEventListener("webglcontextrestored", () => setLost(false));
         }}
       >
-        <DayNight fogFar={QUALITY[quality].fogFar} />
+        <DayNight fogFar={QUALITY[quality].fogFar} quality={quality} />
         <WeatherView quality={quality} />
         {area && (
           <Suspense fallback={null}>
@@ -114,6 +124,8 @@ export function Game() {
           </Suspense>
         )}
         {area && cityReady && <AmbienceView area={area} />}
+        <PostFX quality={quality} />
+        {cityReady && <InteractFocus />}
         <FpsMeter />
         <PhotoTaker />
         <Listener />
