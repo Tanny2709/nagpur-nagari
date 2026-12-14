@@ -191,7 +191,10 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
       const m = crowd.meshes[mesh];
       m.setMatrixAt(index, dummy.matrix);
       const walk = m.geometry.getAttribute("aWalk") as InstancedBufferAttribute;
-      walk.setXY(index, w.phase, w.moving ? 1 : 0);
+      // LOD tiers (plan R3): reduce limb animation for distant walkers to cut shader cost.
+      // Tier A <30 m: full swing; Tier B 30–70 m: half swing; Tier C >70 m: no swing.
+      const swing = d < 30 ? 1 : d < 70 ? 0.4 : 0;
+      walk.setXY(index, w.phase, w.moving ? swing : 0);
     }
     street.busy.people = busy;
     if (DEBUG_AT_START) (window as unknown as { nagariWalkers: () => { n: number; near: number; bubbles: number } }).nagariWalkers = () => ({ n: sim.walkers.length, near: chatterable.length, bubbles: bubbles.group.children.filter((c) => c.visible).length });

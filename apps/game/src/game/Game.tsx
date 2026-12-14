@@ -37,6 +37,8 @@ import { CheatRapierBridge } from "../ui/CheatPanel";
 import { PostFX } from "../world/PostFX";
 import { InteractFocus } from "./InteractFocus";
 import { NearShopInteriors } from "../world/NearShopInteriors";
+import { AudioOcclusion } from "../world/AudioOcclusion";
+import { FoodProp } from "./FoodProp";
 
 export function Game() {
   const quality = useGame((s) => s.settings.quality);
@@ -118,6 +120,7 @@ export function Game() {
               {cityReady && <SmartNpcView />}
               {cityReady && <StationView />}
               {cityReady && <NearShopInteriors area={area} />}
+              {cityReady && <AudioOcclusion />}
               {cityReady && BENCH && <Bench />}
               <CheatRapierBridge />
             </Physics>
@@ -128,6 +131,7 @@ export function Game() {
         {area && cityReady && <AmbienceView area={area} />}
         <PostFX quality={quality} />
         {cityReady && <InteractFocus />}
+        {cityReady && <FoodProp />}
         <FpsMeter />
         <PhotoTaker />
         <Listener />

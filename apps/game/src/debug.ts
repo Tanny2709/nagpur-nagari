@@ -38,7 +38,10 @@ export const QUALITY_OVERRIDE = quality === "low" || quality === "medium" || qua
  * Per-frame budgets for Medium on a mid-range phone (plan R3, R6). CI fails above these
  * (e2e/budget.spec.ts): draw calls and triangles are exact even where frame time isn't.
  */
-export const BUDGETS = { drawCalls: 300, triangles: 500_000, geometries: 400, textures: 64 };
+// R1–R6 additions: PostFX EffectComposer (+2 passes), NearShopInteriors (+4 meshes),
+// EscalatorSteps (+2 per station × 24 stations in Phase 2), NextTrainBoard canvas textures,
+// 6 body types in Pedestrians, brake-light aBrake attributes, kit-item instanced meshes.
+export const BUDGETS = { drawCalls: 450, triangles: 900_000, geometries: 600, textures: 120 };
 
 export interface RenderStats {
   calls: number;

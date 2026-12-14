@@ -289,8 +289,17 @@ export class TrafficSim {
 
   private make(kind: VehicleKind, lane: number, path: P3[], cum: number[], s: number): Vehicle {
     const half = this.laneWidth(lane) / 2;
-    // Two-wheelers keep to one side of the lane (mostly the kerb side, on the left).
-    const lateral = NARROW.has(kind) ? (this.rand() < 0.7 ? 1 : -1) * (half - 0.5) * (0.5 + 0.5 * this.rand()) : 0;
+    const edge = this.g.edges[this.g.lanes[lane].edge];
+    const isResidential = edge.highway === "residential" || edge.highway === "living_street";
+    // Two-wheelers keep to the kerb side. On slow residential roads, ~4% ride the wrong
+    // side of the road (plan §"Vehicles: wrong-side rider on service lanes") — purely a
+    // lateral offset cosmetic, not a routing change.
+    const wrongSide = NARROW.has(kind) && isResidential && this.rand() < 0.04;
+    const lateral = NARROW.has(kind)
+      ? wrongSide
+        ? -(half + 0.5) * (0.5 + 0.4 * this.rand()) // push past the lane centre
+        : (this.rand() < 0.7 ? 1 : -1) * (half - 0.5) * (0.5 + 0.5 * this.rand())
+      : 0;
     let seg = 0;
     while (seg < cum.length - 2 && cum[seg + 1] < s) seg++;
     const v: Vehicle = {
@@ -478,6 +487,10 @@ export class TrafficSim {
       } else if (sig) {
         // Amber or red: stop if there is room to, as most do.
         if (!isGreen(sig, v.lane, this.time) && toLine > (v.speed * v.speed) / (2 * spec.brake) - 1) held = true;
+        // Junction creep (plan §"Vehicles: creeping into junction before green"):
+        // drivers who have waited > 7 s let themselves inch up to the line.
+        else if (!isGreen(sig, v.lane, this.time) && v.stuck > 7 && toLine < 1.5)
+          [gap, leadSpeed, wide, cause] = [Math.max(0.05, toLine * 0.1), 0.4, false, Cause.red]; // creep forward
       } else if (toLine < 12 && this.crossTrafficAt(laneTo, v)) {
         v.waiting += dt;
         held = v.waiting < JUNCTION_PATIENCE_S;

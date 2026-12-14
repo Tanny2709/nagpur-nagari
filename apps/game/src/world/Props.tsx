@@ -69,6 +69,11 @@ export interface PropsFile {
   speedBumps?: number[];
   /** [x, z, heading] per bus stop shelter. Added by citygen plan R5. */
   busStops?: number[];
+  /**
+   * Near-geometry building kit [x, y, z, kind, rotY, scale].
+   * kind 0 = AC unit, 1 = balcony slab, 2 = dish antenna. Added by citygen plan R4.
+   */
+  kits?: number[];
 }
 
 const UTILITY_POLE_H = 8;
@@ -181,7 +186,7 @@ export function splitByTile(d: PropsFile, size = CHUNK_M) {
   const cell = (x: number, z: number) => {
     const id = tileAt(x, z, size);
     let c = cells.get(id);
-    if (!c) cells.set(id, (c = { data: { trees: [], lamps: [], poles: [], wires: [], tanks: [], stairs: [], vendors: [], speedBumps: [], busStops: [] }, probe: [x, z] }));
+    if (!c) cells.set(id, (c = { data: { trees: [], lamps: [], poles: [], wires: [], tanks: [], stairs: [], vendors: [], speedBumps: [], busStops: [], kits: [] }, probe: [x, z] }));
     return c.data;
   };
   const each = (list: number[] | undefined, stride: number, xAt: number, zAt: number, key: keyof PropsFile) => {
@@ -195,6 +200,8 @@ export function splitByTile(d: PropsFile, size = CHUNK_M) {
   each(d.vendors, 4, 0, 1, "vendors");
   each(d.speedBumps, 4, 0, 1, "speedBumps");
   each(d.busStops, 3, 0, 1, "busStops");
+  // kits use world-space y (not projected), so split by x/z index 0 and 2.
+  if (d.kits) for (let k = 0; k < d.kits.length; k += 6) cell(d.kits[k], d.kits[k + 2]).kits!.push(...d.kits.slice(k, k + 6));
   // Poles, and the wires between them.
   const poles = d.poles ?? [];
   const index = new Map<string, Map<number, number>>(); // tile -> global pole -> local pole
@@ -320,7 +327,26 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     ])!;
     const vendorMat = peopleMaterial();
     const vendorGeoms = Array.from({ length: VENDOR_KINDS }, (_, k) => vendorGeometry(k));
-    return { metal, bark, leaves, lampHead, poolMat, concrete, wireMat, tankMat, plaster, vendorMat, pole, arm, head, pool, utilityPole, tank, box, trunk, crown, vendorGeoms, bumpMat, bumpBlackMat, bumpGeom, bumpStripeGeom, busMat, busGlass, busStopGeom };
+
+    // Building kit geometries (plan R4 §"Building near-geometry kit").
+    const acMat = new MeshStandardMaterial({ color: "#e8e4de", roughness: 0.4 });
+    const balconyMat = new MeshStandardMaterial({ color: "#c9c0ae", roughness: 0.9 });
+    const dishMat = new MeshStandardMaterial({ color: "#c8c8c0", roughness: 0.4, metalness: 0.3 });
+    // AC unit: white outdoor unit box with condenser grille lines on the face.
+    const acGeom = mergeGeometries([
+      new BoxGeometry(0.7, 0.4, 0.26).translate(0, 0, 0),         // body
+      new BoxGeometry(0.65, 0.35, 0.03).translate(0, 0, -0.14),   // grille face (darker)
+    ])!;
+    // Balcony: thin slab with railing posts.
+    const balconyGeom = mergeGeometries([
+      new BoxGeometry(2.4, 0.1, 1.0).translate(0, 0, -0.5),
+      ...[-1, 1].map((x) => new BoxGeometry(0.08, 0.9, 0.08).translate(x * 1.1, 0.5, -0.96)),
+      new BoxGeometry(2.4, 0.06, 0.06).translate(0, 1.0, -0.96), // top rail
+    ])!;
+    // Dish antenna: a small shallow cylinder (the bowl).
+    const dishGeom = new CylinderGeometry(0.22, 0.22, 0.04, 16).rotateX(Math.PI / 4);
+
+    return { metal, bark, leaves, lampHead, poolMat, concrete, wireMat, tankMat, plaster, vendorMat, pole, arm, head, pool, utilityPole, tank, box, trunk, crown, vendorGeoms, bumpMat, bumpBlackMat, bumpGeom, bumpStripeGeom, busMat, busGlass, busStopGeom, acMat, balconyMat, dishMat, acGeom, balconyGeom, dishGeom };
   }, []);
   useEffect(() => () => Object.values(parts).forEach((p) => (Array.isArray(p) ? p.forEach((g) => g.dispose()) : p.dispose())), [parts]);
 
@@ -568,8 +594,28 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
       descs.push(rapier.ColliderDesc.cuboid(1.75, 1.1, 0.7).setTranslation(x, y + 1.1, z));
     }
 
+    // Building kit items (plan R4 §"Building near-geometry kit"): AC units, balconies, dishes.
+    // y is already in world space from citygen (no ground raycast needed).
+    const kitData = data.kits ?? [];
+    const acItems: { matrix: Matrix4 }[] = [];
+    const balItems: { matrix: Matrix4 }[] = [];
+    const dishItems: { matrix: Matrix4 }[] = [];
+    for (let k = 0; k < kitData.length; k += 6) {
+      const [x, y, z, kind, rotY, scale] = kitData.slice(k, k + 6);
+      o.position.set(x, y, z);
+      o.rotation.set(0, rotY, 0);
+      o.scale.setScalar(scale);
+      o.updateMatrix();
+      if (kind === 0) acItems.push({ matrix: o.matrix.clone() });
+      else if (kind === 1) balItems.push({ matrix: o.matrix.clone() });
+      else dishItems.push({ matrix: o.matrix.clone() });
+    }
+
     const all = [
       ...vendorMeshes,
+      ...chunked(parts.acGeom, parts.acMat, acItems),
+      ...chunked(parts.balconyGeom, parts.balconyMat, balItems),
+      ...chunked(parts.dishGeom, parts.dishMat, dishItems),
       poles,
       armMesh,
       heads,

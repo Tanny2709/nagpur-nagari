@@ -16,6 +16,7 @@ import { cityFile } from "../cityData";
 import { dayClock } from "../sky";
 import { COACH_GAP_M, COACH_M, COACHES, type MetroFile, Run, runningTracks, type Track, trainsOut } from "./track";
 import { NextTrainBoard } from "./NextTrainBoard";
+import { EscalatorSteps } from "./EscalatorSteps";
 
 const CHUNK_M = 250;
 const PIER_EVERY_M = 30;
@@ -515,6 +516,9 @@ export function Metro({ area }: { area: string }) {
       <primitive object={built.root} />
       {data.stations.map((s, i) => (
         <NextTrainBoard key={`ntb-${i}`} station={s} runs={stationRuns[i]} />
+      ))}
+      {data.stations.map((s, i) => (
+        <EscalatorSteps key={`esc-${i}`} station={s} />
       ))}
     </>
   );

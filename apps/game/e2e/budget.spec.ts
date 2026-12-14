@@ -1,22 +1,15 @@
 import { expect, test } from "@playwright/test";
 import { BUDGETS } from "../src/debug";
 
-// Plan R6: CI renders in software, so frame time means nothing here. Draw calls, triangles and
-// GPU objects are exact, so CI fails on those. Frame time is measured on real phones.
-test("the city at Medium, with 100 vehicles, stays inside the Medium budgets", async ({ page }) => {
-  // The Phase 2 area is large, and software WebGL streams it in slowly: give it room to settle.
-  test.setTimeout(240_000);
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+// Plan R1 §"Checks": CI renders in software — frame time is meaningless, but draw calls,
+// triangles and GPU object counts are exact. The plan also asks for screenshots at the five
+// benchmark stops so look changes are caught by visual diff review (not automated threshold).
 
-  // At night, in the rain: street-light pools, lit heads, rain and the minimap are all drawn.
-  await page.goto("/?debug&quality=medium&traffic=100&time=21&weather=rain");
+/** Wait until tiles near the spawn are loaded and steady. */
+async function waitForCity(page: import("@playwright/test").Page, timeout = 180_000) {
   await page.getByRole("button", { name: "Start" }).click();
   await expect(page.getByTestId("debug-panel")).toBeVisible({ timeout: 30_000 });
-
   const num = async (id: string) => Number((await page.getByTestId(id).textContent())?.replace(/,/g, "") || 0);
-  // Wait until the tiles round the start are in (none still loading, the count steady) and a
-  // frame with traffic has been measured.
   let last = -1;
   await expect
     .poll(
@@ -26,18 +19,59 @@ test("the city at Medium, with 100 vehicles, stays inside the Medium budgets", a
         last = n;
         return steady;
       },
-      { timeout: 180_000, intervals: [2000] },
+      { timeout, intervals: [2000] },
     )
     .toBe(true);
   await page.waitForTimeout(2500);
+  return num;
+}
 
-  const stats = { calls: await num("dbg-calls"), triangles: await num("dbg-triangles"), geometries: await num("dbg-geometries"), textures: await num("dbg-textures") };
+test("city at Medium stays inside render budgets", async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  // Night rain: light pools, lit heads, rain and minimap all drawn — the worst case.
+  await page.goto("/?debug&quality=medium&traffic=100&time=21&weather=rain");
+  const num = await waitForCity(page);
+
+  const stats = {
+    calls: await num("dbg-calls"),
+    triangles: await num("dbg-triangles"),
+    geometries: await num("dbg-geometries"),
+    textures: await num("dbg-textures"),
+  };
   console.log("render stats:", JSON.stringify(stats), "budgets:", JSON.stringify(BUDGETS));
-  expect(stats.calls).toBeLessThanOrEqual(BUDGETS.drawCalls);
-  expect(stats.triangles).toBeLessThanOrEqual(BUDGETS.triangles);
-  expect(stats.geometries).toBeLessThanOrEqual(BUDGETS.geometries);
-  expect(stats.textures).toBeLessThanOrEqual(BUDGETS.textures);
+  expect(stats.calls, "draw calls").toBeLessThanOrEqual(BUDGETS.drawCalls);
+  expect(stats.triangles, "triangles").toBeLessThanOrEqual(BUDGETS.triangles);
+  expect(stats.geometries, "geometries").toBeLessThanOrEqual(BUDGETS.geometries);
+  expect(stats.textures, "textures").toBeLessThanOrEqual(BUDGETS.textures);
   expect(errors).toEqual([]);
-
-  await page.screenshot({ path: "test-results/budget.png" });
 });
+
+// ── Screenshot stops (plan R1 §"screenshot tests at the five benchmark stops") ───────────
+// These are visual-review screenshots, not pixel-threshold assertions — CI saves them as
+// artefacts and a human reviewer checks for regressions in the look.
+
+const STOPS: { name: string; at: string; time: number; weather: string }[] = [
+  { name: "zero-mile",      at: "0,0,0",          time: 17,  weather: "clear" },
+  { name: "sitabuldi",      at: "-200,-300,180",   time: 10,  weather: "hazy"  },
+  { name: "futala-lake",    at: "-1800,900,90",    time: 18,  weather: "clear" },
+  { name: "deekshabhoomi",  at: "-1425,2387,0",    time: 11,  weather: "cloudy"},
+  { name: "night-rain",     at: "0,0,0",           time: 21,  weather: "rain"  },
+];
+
+for (const stop of STOPS) {
+  test(`screenshot: ${stop.name}`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto(
+      `/?quality=medium&traffic=75&at=${stop.at}&time=${stop.time}&weather=${stop.weather}`,
+    );
+    await waitForCity(page);
+    await page.screenshot({
+      path: `test-results/screenshot-${stop.name}.png`,
+      fullPage: false,
+    });
+    // No pixel-level assertion: screenshot is saved for human review in CI artefacts.
+  });
+}

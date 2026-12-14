@@ -392,6 +392,12 @@ export interface RoofProps {
   tanks: number[];
   /** [x, y, z, width, depth, height, rotationY] per stair room (the box over the staircase). */
   stairs: number[];
+  /**
+   * Near-geometry building kit — AC units and balconies on wall faces (plan R4 §"Buildings").
+   * Flat [x, y, z, kind, rotY, scale] per item.
+   * kind 0 = split AC unit (white box on exterior wall), 1 = balcony slab, 2 = dish antenna.
+   */
+  kits: number[];
 }
 
 /** Flat-roof parapet: walls carry on this far above the roof. */
@@ -543,7 +549,7 @@ export function emitBuildings(
   roads: RoadEdge[],
   shops: ShopPoint[] = [],
 ): { buildings: number; shopWalls: number; realShops: number; roof: RoofProps } {
-  const roofProps: RoofProps = { tanks: [], stairs: [] };
+  const roofProps: RoofProps = { tanks: [], stairs: [], kits: [] };
   const facesShopStreet = shopFrontage(roads);
   const facesAnyStreet = shopFrontage(roads, ANY_STREET);
   const wallShops = assignShops(footprints, shops, facesAnyStreet, shopFrontage(roads, ANY_STREET, SET_BACK_SHOP_M));
@@ -662,9 +668,42 @@ export function emitBuildings(
       const at = pick(60 + t * 7);
       if (used.some((u) => Math.hypot(u[0] - at[0], u[1] - at[1]) < 3.2)) continue;
       used.push(at);
-      // On the stair room's roof would be more typical; on the main roof is close enough.
       const [gx, gy, gz] = toGame(at[0], at[1], top);
       roofProps.tanks.push(r2(gx), r2(gy), r2(gz), r2(0.85 + 0.4 * hash01(f.seed + 70 + t)));
+    }
+
+    // Near-geometry kit items on wall faces (plan R4 §"Building near-geometry kit").
+    // AC units and balconies for multi-storey non-worship buildings, one per wall segment.
+    if (!f.worship && storeys >= 2) {
+      const outer = main.outer;
+      for (let k = 0; k < outer.length; k++) {
+        const a = outer[k], c = outer[(k + 1) % outer.length];
+        const wallLen = Math.hypot(c[0] - a[0], c[1] - a[1]);
+        if (wallLen < 4) continue;
+        // Wall outward normal (OSM rings are CCW in map coords).
+        const nx = -(c[1] - a[1]) / wallLen, ny = (c[0] - a[0]) / wallLen;
+        // AC unit on the 2nd-floor outer wall (~3.2m above ground).
+        if (hash01(f.seed + k * 7 + 11) < 0.5) {
+          const mx = (a[0] + c[0]) / 2 + nx * 0.1, my = (a[1] + c[1]) / 2 + ny * 0.1;
+          const [gx, gy, gz] = toGame(mx, my, ground + 3.2);
+          const rotY = Math.atan2(ny, nx);
+          roofProps.kits.push(r2(gx), r2(gy), r2(gz), 0, r2(rotY), 1);
+        }
+        // Balcony slab on 3rd+ floor if building is tall enough.
+        if (storeys >= 3 && wallLen >= 5 && hash01(f.seed + k * 13 + 29) < 0.4) {
+          const bx = a[0] + (c[0] - a[0]) * 0.3, by = a[1] + (c[1] - a[1]) * 0.3;
+          const [gx, gy, gz] = toGame(bx + nx * 0.05, by + ny * 0.05, ground + 6.0);
+          const rotY = Math.atan2(ny, nx);
+          roofProps.kits.push(r2(gx), r2(gy), r2(gz), 1, r2(rotY), 1);
+        }
+        // Dish antenna on upper storeys of residential buildings.
+        if (storeys >= 3 && hash01(f.seed + k * 19 + 41) < 0.2) {
+          const dx = a[0] + (c[0] - a[0]) * 0.65, dy = a[1] + (c[1] - a[1]) * 0.65;
+          const [gx, gy, gz] = toGame(dx + nx * 0.05, dy + ny * 0.05, top - 1.0);
+          const rotY = Math.atan2(ny, nx);
+          roofProps.kits.push(r2(gx), r2(gy), r2(gz), 2, r2(rotY), 1);
+        }
+      }
     }
   });
   return { buildings: count, shopWalls, realShops, roof: roofProps };
