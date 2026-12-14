@@ -200,6 +200,67 @@ function stationGeometry(s: MetroFile["stations"][number], colour: Color, column
   parts.push(box(10, 0.4, 7, white, place(0, concourseY + 3.2, zBot + 4.5))); // canopy roof
   parts.push(box(10.2, 0.5, 7.2, colour, place(0, concourseY + 2.7, zBot + 4.5))); // fascia in the line colour
   for (const ex of [-4.2, 4.2]) parts.push(box(0.4, 3.4, 0.4, white, place(ex, concourseY + 1.5, zBot + 7.6))); // canopy posts
+  // Station name board above canopy
+  parts.push(box(9, 0.6, 0.12, colour, place(0, concourseY + 3.7, zBot + 7.4)));
+
+  // ---- Ticket counter wing (plan R2 §"Concourse, unpaid side") ----
+  const counterY = concourseY + 1.1;
+  const steel = new Color("#9daab0");
+  const dark = new Color("#1a1a1a");
+  parts.push(box(6, 1.1, 1.0, CONCRETE, place(-7, concourseY + 0.55, 2)));  // counter desk
+  parts.push(box(6, 1.4, 0.08, glass, place(-7, concourseY + 1.8, 1.5)));    // glass window above desk
+  parts.push(box(2, 0.08, 0.5, steel, place(-7, counterY, 2.6)));             // ledge for documents
+  // Queue rails (3 posts on the approach side)
+  for (const qz of [-2, 0, 2]) parts.push(box(0.06, 0.95, 0.06, steel, place(-3.5, concourseY + 0.95, qz)));
+  parts.push(box(0.04, 0.04, 6, steel, place(-3.5, concourseY + 1.0, 0)));   // queue rail bar
+
+  // ---- Ticket vending machines (plan R2 §"TVMs with UPI") ----
+  for (const tvmZ of [-4, -6]) {
+    parts.push(box(0.7, 1.9, 0.5, steel, place(-5, concourseY + 0.95, tvmZ)));  // body
+    parts.push(box(0.5, 0.65, 0.04, dark, place(-5, concourseY + 1.4, tvmZ - 0.28))); // screen face
+    parts.push(box(0.2, 0.08, 0.04, new Color("#2a7a2a"), place(-5, concourseY + 0.95, tvmZ - 0.28))); // card reader
+  }
+
+  // ---- Security scanner arch (plan R2 §"Baggage scanner and a security guard") ----
+  const archZ = -8;
+  parts.push(box(0.2, 2.2, 0.2, steel, place(-1, concourseY + 1.1, archZ)));   // left post
+  parts.push(box(0.2, 2.2, 0.2, steel, place(1, concourseY + 1.1, archZ)));    // right post
+  parts.push(box(2.4, 0.2, 0.2, steel, place(0, concourseY + 2.3, archZ)));    // lintel
+  parts.push(box(1.0, 0.65, 0.5, dark, place(-3.5, concourseY + 0.33, archZ))); // baggage scanner
+
+  // ---- Fare gate row (plan R2 §"row of entry and exit gates") ----
+  const gateY = concourseY;
+  for (let g = -2; g <= 2; g++) {
+    const gx = g * 1.3;
+    parts.push(box(0.12, 1.0, 0.65, steel, place(gx - 0.56, gateY + 0.5, -11)));  // left gate pillar
+    parts.push(box(0.12, 1.0, 0.65, steel, place(gx + 0.56, gateY + 0.5, -11)));  // right gate pillar
+    parts.push(box(0.06, 0.06, 0.65, colour, place(gx, gateY + 0.9, -11)));         // gate flap indicator (line colour)
+    parts.push(box(0.14, 0.14, 0.14, dark, place(gx, gateY + 1.05, -11.4)));       // QR reader head
+  }
+  // Wide accessibility gate on one side
+  parts.push(box(0.12, 1.0, 0.65, steel, place(3.4, gateY + 0.5, -11)));
+  parts.push(box(0.12, 1.0, 0.65, steel, place(5.0, gateY + 0.5, -11)));
+  parts.push(box(1.5, 0.06, 0.65, colour, place(4.2, gateY + 0.9, -11)));          // wide flap
+
+  // ---- Platform furniture (plan R2 §"Platform") ----
+  // Yellow tactile edge strip
+  const yellow = new Color("#f9c01e");
+  for (const side of [-1, 1]) {
+    parts.push(box(0.5, 0.04, STATION_M, yellow, place(side * 7.9, platformY + 0.02, 0)));
+    // Platform benches (4 per side)
+    for (let bk = -1; bk <= 1; bk += 1) {
+      const bz = bk * (STATION_M / 4);
+      parts.push(box(0.4, 0.42, 2.8, CONCRETE, place(side * 5.5, platformY, bz)));  // bench seat
+      parts.push(box(0.08, 0.6, 2.8, CONCRETE, place(side * 5.3, platformY + 0.5, bz)));  // back rest
+    }
+    // PA speakers at every other roof column
+    for (let k = -2; k <= 2; k++) {
+      parts.push(box(0.3, 0.2, 0.2, dark, place(side * 7.5, ROOF_Y - 0.5, k * (STATION_M / 5))));
+    }
+  }
+
+  // ---- Next-train display (canvas texture later; placeholder mesh) ----
+  parts.push(box(5, 0.8, 0.12, dark, place(0, ROOF_Y - 1.0, -STATION_M / 2 + 2))); // display board
 
   const g = mergeGeometries(parts)!;
   parts.forEach((p) => p.dispose());

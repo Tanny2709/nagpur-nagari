@@ -61,6 +61,10 @@ export interface PropsFile {
   stairs?: number[];
   /** [x, z, heading, kind] per street vendor (absent before M3). */
   vendors?: number[];
+  /** [x, z, heading, width] per speed bump (yellow-black hump). Added by citygen plan R5. */
+  speedBumps?: number[];
+  /** [x, z, heading] per bus stop shelter. Added by citygen plan R5. */
+  busStops?: number[];
 }
 
 const UTILITY_POLE_H = 8;
@@ -133,15 +137,28 @@ const POOL_RADIUS = 7;
 /** Warm white: between old sodium lamps and the newer LED ones. */
 const LAMP_LIGHT = new Color("#ffd49a");
 const TRUNK_H = 2.4;
-/** Canopy colours: neem and peepal greens, and a dusty dry-season green. */
-const LEAF = ["#4f7a35", "#3f6b2f", "#62843f", "#557a3a"].map((c) => new Color(c));
+/** Tree leaf colours — includes gulmohar orange-red, monsoon bright, and dusty dry-season. */
+const LEAF = [
+  "#4f7a35", "#3f6b2f", "#62843f", "#557a3a",   // neem/peepal greens
+  "#6b8c35", "#3a6b28",                           // darker rain-season
+  "#c8742a", "#d4582a",                           // gulmohar orange-red blooms
+  "#8fa84a", "#7a9840",                           // banyan/rain tree pale green
+].map((c) => new Color(c));
 
-/** Tree shapes by variant: wide neem-like crowns, and (variant 3) a tall narrow ashoka. */
+/**
+ * Tree crown shapes [sx, sy, sz]: mapped to IcosahedronGeometry scale.
+ * 0-2: neem/peepal (wide flat), 3: ashoka (tall narrow), 4-5: gulmohar (medium),
+ * 6: banyan (very wide low), 7: coconut (narrow feathery top).
+ */
 const CROWN: [number, number, number][] = [
-  [2.4, 1.7, 2.4],
-  [2.0, 1.6, 2.0],
-  [2.8, 1.8, 2.6],
-  [0.9, 3.2, 0.9],
+  [2.4, 1.7, 2.4],   // 0 neem wide
+  [2.0, 1.6, 2.0],   // 1 peepal round
+  [2.8, 1.8, 2.6],   // 2 rain tree extra wide
+  [0.9, 3.2, 0.9],   // 3 ashoka tall narrow
+  [2.1, 2.0, 2.3],   // 4 gulmohar medium
+  [1.8, 1.9, 2.0],   // 5 smaller tree
+  [3.2, 1.2, 3.2],   // 6 banyan very wide flat
+  [0.7, 2.6, 0.7],   // 7 coconut feathery top (small icosahedron at great height)
 ];
 
 interface Built {
@@ -160,7 +177,7 @@ export function splitByTile(d: PropsFile, size = CHUNK_M) {
   const cell = (x: number, z: number) => {
     const id = tileAt(x, z, size);
     let c = cells.get(id);
-    if (!c) cells.set(id, (c = { data: { trees: [], lamps: [], poles: [], wires: [], tanks: [], stairs: [], vendors: [] }, probe: [x, z] }));
+    if (!c) cells.set(id, (c = { data: { trees: [], lamps: [], poles: [], wires: [], tanks: [], stairs: [], vendors: [], speedBumps: [], busStops: [] }, probe: [x, z] }));
     return c.data;
   };
   const each = (list: number[] | undefined, stride: number, xAt: number, zAt: number, key: keyof PropsFile) => {
@@ -172,6 +189,8 @@ export function splitByTile(d: PropsFile, size = CHUNK_M) {
   each(d.tanks, 4, 0, 2, "tanks");
   each(d.stairs, 7, 0, 2, "stairs");
   each(d.vendors, 4, 0, 1, "vendors");
+  each(d.speedBumps, 4, 0, 1, "speedBumps");
+  each(d.busStops, 3, 0, 1, "busStops");
   // Poles, and the wires between them.
   const poles = d.poles ?? [];
   const index = new Map<string, Map<number, number>>(); // tile -> global pole -> local pole
@@ -240,20 +259,46 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     poolMat.vertexColors = true;
     const concrete = new MeshStandardMaterial({ color: "#a39e94", roughness: 0.9 });
     const wireMat = new LineBasicMaterial({ color: "#222222" });
-    // Tapered square concrete pole with a cross-arm across the street (local z).
     const utilityPole = mergeGeometries([
       new CylinderGeometry(0.08, 0.13, UTILITY_POLE_H, 4, 1, true).rotateY(Math.PI / 4).translate(0, UTILITY_POLE_H / 2, 0),
       new BoxGeometry(0.1, 0.1, 1.7).translate(0, UTILITY_POLE_H - 0.4, 0),
     ]);
     const trunk = new CylinderGeometry(0.13, 0.2, TRUNK_H, 5, 1, true).translate(0, TRUNK_H / 2, 0);
     const crown = new IcosahedronGeometry(1, 0);
-    const tankMat = new MeshStandardMaterial({ color: "#232323", roughness: 0.55 });
+    const tankMat = new MeshStandardMaterial({ color: "#1a1a1a", roughness: 0.4, metalness: 0.1 });
     const plaster = new MeshStandardMaterial({ color: "#c9c0ae", roughness: 0.95 });
-    const tank = new CylinderGeometry(0.55, 0.55, 1.15, 8).translate(0, 0.58, 0);
+    // Water tank: rectangular black plastic, typical Nagpur flat-roof look (plan R4).
+    const tank = mergeGeometries([
+      new BoxGeometry(1.1, 1.0, 0.8).translate(0, 0.5, 0),
+      new BoxGeometry(1.14, 0.08, 0.84).translate(0, 1.04, 0),  // lid
+      new CylinderGeometry(0.05, 0.05, 0.3, 8).translate(0.3, 1.19, 0.2), // inlet pipe
+    ])!;
     const box = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    // Speed bump: low yellow hump with black stripes (plan R5).
+    const bumpMat = new MeshStandardMaterial({ color: "#f9c01e", roughness: 0.9 });
+    const bumpBlackMat = new MeshStandardMaterial({ color: "#1a1a1a", roughness: 0.9 });
+    // A speed bump is 3 m wide × 0.1 m tall; black stripes are separate meshes placed by instance.
+    const bumpGeom = mergeGeometries([
+      new BoxGeometry(0.95, 0.1, 3.0).rotateX(0).translate(0, 0.05, 0),
+    ])!;
+    const bumpStripeGeom = mergeGeometries([
+      new BoxGeometry(0.3, 0.102, 3.0).translate(-0.32, 0.051, 0),
+      new BoxGeometry(0.3, 0.102, 3.0).translate(0.32, 0.051, 0),
+    ])!;
+    // Bus stop shelter: a bench, back wall, roof (plan R5).
+    const busMat = new MeshStandardMaterial({ color: "#3a7a3a", roughness: 0.6 }); // green metal frame
+    const busGlass = new MeshStandardMaterial({ color: "#4a6a7a", roughness: 0.2, transparent: true, opacity: 0.5 });
+    const busStopGeom = mergeGeometries([
+      new BoxGeometry(3.5, 0.08, 1.4).translate(0, 2.2, 0),  // roof
+      new BoxGeometry(0.08, 2.2, 1.4).translate(-1.7, 1.1, 0),  // left post
+      new BoxGeometry(0.08, 2.2, 1.4).translate(1.7, 1.1, 0),   // right post
+      new BoxGeometry(3.5, 1.4, 0.06).translate(0, 1.0, -0.67), // back wall (glass)
+      new BoxGeometry(3.3, 0.08, 1.2).translate(0, 0.44, 0.1),  // bench seat
+      new BoxGeometry(3.3, 0.5, 0.06).translate(0, 0.6, -0.5),  // bench back
+    ])!;
     const vendorMat = peopleMaterial();
     const vendorGeoms = Array.from({ length: VENDOR_KINDS }, (_, k) => vendorGeometry(k));
-    return { metal, bark, leaves, lampHead, poolMat, concrete, wireMat, tankMat, plaster, vendorMat, pole, arm, head, pool, utilityPole, tank, box, trunk, crown, vendorGeoms };
+    return { metal, bark, leaves, lampHead, poolMat, concrete, wireMat, tankMat, plaster, vendorMat, pole, arm, head, pool, utilityPole, tank, box, trunk, crown, vendorGeoms, bumpMat, bumpBlackMat, bumpGeom, bumpStripeGeom, busMat, busGlass, busStopGeom };
   }, []);
   useEffect(() => () => Object.values(parts).forEach((p) => (Array.isArray(p) ? p.forEach((g) => g.dispose()) : p.dispose())), [parts]);
 
@@ -470,6 +515,37 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
     }
     const vendorMeshes = vendorChunks(parts.vendorGeoms, parts.vendorMat, vendorItems);
 
+    // Speed bumps (plan R5) — yellow with black stripes, low Rapier cuboid.
+    const bumpData = data.speedBumps ?? [];
+    const bumpItems: { matrix: Matrix4 }[] = [];
+    const bumpStripeItems: { matrix: Matrix4 }[] = [];
+    for (let k = 0; k < bumpData.length; k += 4) {
+      const [x, z, heading] = bumpData.slice(k, k + 3);
+      const y = groundAt(ctx, x, z);
+      if (y === undefined) continue;
+      o.position.set(x, y, z);
+      o.rotation.set(0, heading, 0);
+      o.scale.setScalar(1);
+      o.updateMatrix();
+      bumpItems.push({ matrix: o.matrix.clone() });
+      bumpStripeItems.push({ matrix: o.matrix.clone() });
+      descs.push(rapier.ColliderDesc.cuboid(0.48, 0.05, 1.5).setTranslation(x, y + 0.05, z));
+    }
+    // Bus stops (plan R5) — a shelter with a bench.
+    const busData = data.busStops ?? [];
+    const busItems: { matrix: Matrix4 }[] = [];
+    for (let k = 0; k < busData.length; k += 3) {
+      const [x, z, heading] = busData.slice(k, k + 3);
+      const y = groundAt(ctx, x, z);
+      if (y === undefined) continue;
+      o.position.set(x, y, z);
+      o.rotation.set(0, heading, 0);
+      o.scale.setScalar(1);
+      o.updateMatrix();
+      busItems.push({ matrix: o.matrix.clone() });
+      descs.push(rapier.ColliderDesc.cuboid(1.75, 1.1, 0.7).setTranslation(x, y + 1.1, z));
+    }
+
     const all = [
       ...vendorMeshes,
       poles,
@@ -481,6 +557,9 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
       ...chunked(parts.box, parts.plaster, stairItems),
       ...chunked(parts.trunk, parts.bark, trunkItems),
       ...chunked(parts.crown, parts.leaves, crownItems),
+      ...chunked(parts.bumpGeom, parts.bumpMat, bumpItems),
+      ...chunked(parts.bumpStripeGeom, parts.bumpBlackMat, bumpStripeItems),
+      ...chunked(parts.busStopGeom, parts.busMat, busItems),
     ];
     // A mesh with nothing in it still costs a draw call, and most tiles lack one kind or another.
     const filled = all.filter((mesh) => mesh.count > 0);

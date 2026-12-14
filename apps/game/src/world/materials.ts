@@ -14,6 +14,26 @@ import { FACADE_FRAGMENT, FACADE_FRAGMENT_DECL, FACADE_VERTEX, FACADE_VERTEX_DEC
 const std = (color: string, extra: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}) =>
   new MeshStandardMaterial({ color, roughness: 0.95, metalness: 0, ...extra });
 
+// Height-based fog injection (plan R1 §"Fog that thickens with height"):
+// Nagpur's haze sits low — fragments near the ground are foggier than those at roof height.
+// Injected into all city materials that have vCityPos (withDetail + withFacade).
+const HEIGHT_FOG_FRAG = /* glsl */ `
+#ifdef USE_FOG
+{
+  // Ground-level (y < 25 m) gets up to 40% more fog; above 60 m fog reduces.
+  float hFade = clamp(vCityPos.y / 60.0, 0.0, 1.0);
+  float hMult = mix(1.4, 0.65, hFade);
+  #ifdef FOG_EXP2
+    float fogFactor2 = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth * hMult * hMult);
+  #else
+    float fogFactor2 = smoothstep(fogNear, fogFar / hMult, vFogDepth);
+  #endif
+  fogFactor2 = clamp(fogFactor2, 0.0, 1.0);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor2);
+}
+#endif
+`;
+
 const marking = (color: string) => std(color, { roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
 type Surface = "asphalt" | "footpath" | "ground" | "grass" | "concrete";
@@ -129,7 +149,8 @@ function withDetail(m: MeshStandardMaterial, surface: Surface): MeshStandardMate
       .replace(
         "#include <opaque_fragment>",
         `outgoingLight += citySky * ${f(wet.gloss * 0.45)} * cityWetness * pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);\n#include <opaque_fragment>`,
-      );
+      )
+      .replace("#include <fog_fragment>", HEIGHT_FOG_FRAG);
   };
   detailed.push(m);
   return m;
@@ -148,7 +169,8 @@ function withFacade(m: MeshStandardMaterial): MeshStandardMaterial {
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${NOISE}\n${FACADE_FRAGMENT_DECL}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${FACADE_FRAGMENT}`)
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= cityRough;");
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= cityRough;")
+      .replace("#include <fog_fragment>", HEIGHT_FOG_FRAG);
   };
   detailed.push(m);
   return m;

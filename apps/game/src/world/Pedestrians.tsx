@@ -7,8 +7,9 @@ import { Color, InstancedBufferAttribute, InstancedMesh, Object3D, Vector3 } fro
 import { mulberry32 } from "../game/math";
 import { playerPose } from "../player/LocalPlayer";
 import { usePlayerCtx } from "../game/playerContext";
-import { LOWERS, PEOPLE_MODELS, peopleMaterial, TOPS } from "./peopleModels";
+import { LOWERS, PEOPLE_MODELS, peopleMaterial, TOPS, strayDog, cow, pigeon } from "./peopleModels";
 import { BUSY_M, street } from "./streetState";
+import { MeshStandardMaterial } from "three";
 import { cityFile } from "./cityData";
 import { Bubbles, CHATTER_RANGE_M } from "./chatter";
 import { dayClock } from "./sky";
@@ -39,12 +40,34 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
   }, [area, count]);
 
   // One mesh per body model, a fixed slot per walker (a slot keeps its model and clothes).
+  // Time-of-day mix (plan R3): schoolchildren in morning/afternoon, office crowd midday,
+  // leisure and families in the evening. The look weights shift every game hour via dayClock.
   const crowd = useMemo(() => {
     if (!sim) return undefined;
+    // Assign body type (look 0-5) to each walker slot with realistic distribution.
+    const h = dayClock.hour;
+    const isSchool = (h >= 7 && h < 9) || (h >= 15 && h < 17);
+    const isOffice = h >= 9 && h < 18;
+    // Weights: [man, woman, olderMan, olderWoman, teen, child]
+    const weights = isSchool
+      ? [0.22, 0.2, 0.08, 0.07, 0.25, 0.18]
+      : isOffice
+        ? [0.3, 0.3, 0.08, 0.07, 0.15, 0.1]
+        : [0.28, 0.28, 0.1, 0.09, 0.14, 0.11]; // evening
+    const rand = mulberry32(11);
     const slot: { mesh: number; index: number }[] = [];
     const counts = PEOPLE_MODELS.map(() => 0);
-    for (const w of sim.walkers) slot.push({ mesh: w.look, index: counts[w.look]++ });
-    const rand = mulberry32(11);
+    for (let i = 0; i < sim.walkers.length; i++) {
+      let look = sim.walkers[i].look % PEOPLE_MODELS.length;
+      // Re-weight so distribution reflects the time of day.
+      const r = rand();
+      let acc = 0;
+      for (let k = 0; k < weights.length; k++) {
+        acc += weights[k];
+        if (r < acc) { look = k; break; }
+      }
+      slot.push({ mesh: look, index: counts[look]++ });
+    }
     const c = new Color();
     const meshes = PEOPLE_MODELS.map((model, look) => {
       const n = counts[look];
@@ -54,26 +77,57 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
       const lower = new Float32Array(Math.max(n, 1) * 3);
       const mesh = new InstancedMesh(geometry, material, Math.max(n, 1));
       mesh.count = n;
+      const tops = TOPS[look] ?? TOPS[0];
+      const lowers = LOWERS[look] ?? LOWERS[0];
       for (let i = 0; i < n; i++) {
-        mesh.setColorAt(i, c.set(TOPS[look][Math.floor(rand() * TOPS[look].length)]));
-        c.set(LOWERS[look][Math.floor(rand() * LOWERS[look].length)]);
+        mesh.setColorAt(i, c.set(tops[Math.floor(rand() * tops.length)]));
+        c.set(lowers[Math.floor(rand() * lowers.length)]);
         lower.set([c.r, c.g, c.b], i * 3);
         skin[i] = rand();
       }
       geometry.setAttribute("aWalk", walk);
       geometry.setAttribute("aSkin", new InstancedBufferAttribute(skin, 1));
       geometry.setAttribute("aLower", new InstancedBufferAttribute(lower, 3));
-      mesh.frustumCulled = false; // spread over the streets round the player
+      mesh.frustumCulled = false;
       mesh.name = `people-${look}`;
       return mesh;
     });
-    const scale = sim.walkers.map(() => 0.92 + 0.13 * rand());
-    return { slot, meshes, scale };
+    const scale = sim.walkers.map((_, i) => {
+      // Children shorter, teens taller, everyone else with slight variation.
+      const look = slot[i].mesh;
+      const baseScale = look === 5 ? 0.78 : look === 4 ? 1.03 : 0.95;
+      return baseScale + (rand() - 0.5) * 0.08;
+    });
+
+    // Animal meshes — a handful of dogs, a few cows, some pigeons.
+    const animalMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    const dogN = Math.min(8, Math.ceil(sim.walkers.length / 12));
+    const cowN = Math.min(4, Math.ceil(sim.walkers.length / 25));
+    const pigeonN = Math.min(16, Math.ceil(sim.walkers.length / 6));
+
+    const dogMesh = new InstancedMesh(strayDog(), animalMat, dogN);
+    dogMesh.count = dogN; dogMesh.frustumCulled = false; dogMesh.name = "dogs";
+    const cowMesh = new InstancedMesh(cow(), animalMat, cowN);
+    cowMesh.count = cowN; cowMesh.frustumCulled = false; cowMesh.name = "cows";
+    const pigeonMesh = new InstancedMesh(pigeon(), animalMat, pigeonN);
+    pigeonMesh.count = pigeonN; pigeonMesh.frustumCulled = false; pigeonMesh.name = "pigeons";
+
+    // Dogs wander on the walk graph like pedestrians (look = 0 slot reused, track separately).
+    // For this sprint they just follow a subset of walkers offset by a fixed delta.
+    const dogSlotOffset = Math.floor(sim.walkers.length * 0.6);
+    const cowSlotOffset = Math.floor(sim.walkers.length * 0.8);
+
+    return { slot, meshes, scale, animalMat, dogMesh, cowMesh, pigeonMesh, dogSlotOffset, cowSlotOffset, dogN, cowN, pigeonN };
   }, [sim, material]);
 
   useEffect(
     () => () => {
-      for (const m of crowd?.meshes ?? []) (m.geometry.dispose(), m.dispose());
+      if (!crowd) return;
+      for (const m of crowd.meshes) { m.geometry.dispose(); m.dispose(); }
+      crowd.dogMesh.geometry.dispose(); crowd.dogMesh.dispose();
+      crowd.cowMesh.geometry.dispose(); crowd.cowMesh.dispose();
+      crowd.pigeonMesh.geometry.dispose(); crowd.pigeonMesh.dispose();
+      crowd.animalMat.dispose();
     },
     [crowd],
   );
@@ -132,6 +186,47 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
       m.instanceMatrix.needsUpdate = true;
       m.geometry.getAttribute("aWalk").needsUpdate = true;
     }
+
+    // Animals: dogs follow a subset of walkers at ~0.9× scale; cows are static on medians;
+    // pigeons cluster near busy streets, rising a little at night.
+    const t = performance.now() / 1000;
+    for (let d = 0; d < crowd.dogN; d++) {
+      const wi = (crowd.dogSlotOffset + d * 3) % sim.walkers.length;
+      sim.pose(wi, pose);
+      const ds = 0.9 * crowd.scale[wi];
+      dummy.position.set(pose.x + 0.4, pose.y, pose.z - 0.6);
+      dummy.rotation.set(0, pose.heading + Math.PI, 0);
+      dummy.scale.set(ds, ds, ds);
+      dummy.updateMatrix();
+      crowd.dogMesh.setMatrixAt(d, dummy.matrix);
+    }
+    crowd.dogMesh.instanceMatrix.needsUpdate = true;
+
+    for (let cv = 0; cv < crowd.cowN; cv++) {
+      const wi = (crowd.cowSlotOffset + cv * 5) % sim.walkers.length;
+      sim.pose(wi, pose);
+      // Cows sit still — just follow the walker's spawn position, no rotation change.
+      dummy.position.set(pose.x, pose.y, pose.z);
+      dummy.rotation.set(0, Math.PI * 0.5 * cv, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      crowd.cowMesh.setMatrixAt(cv, dummy.matrix);
+    }
+    crowd.cowMesh.instanceMatrix.needsUpdate = true;
+
+    // Pigeons on the ground, with a slow bobbing walk.
+    for (let p = 0; p < crowd.pigeonN; p++) {
+      const wi = (p * 7) % sim.walkers.length;
+      sim.pose(wi, pose);
+      const pScale = 0.38;
+      const bob = Math.sin(t * 3 + p * 1.4) * 0.03;
+      dummy.position.set(pose.x + Math.sin(p) * 1.5, pose.y + bob, pose.z + Math.cos(p) * 1.5);
+      dummy.rotation.set(0, t * 0.5 + p, 0);
+      dummy.scale.set(pScale, pScale, pScale);
+      dummy.updateMatrix();
+      crowd.pigeonMesh.setMatrixAt(p, dummy.matrix);
+    }
+    crowd.pigeonMesh.instanceMatrix.needsUpdate = true;
   });
 
   if (!crowd) return null;
@@ -141,6 +236,9 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
         <primitive key={m.uuid} object={m} />
       ))}
       <primitive object={bubbles.group} />
+      <primitive object={crowd.dogMesh} />
+      <primitive object={crowd.cowMesh} />
+      <primitive object={crowd.pigeonMesh} />
     </>
   );
 }

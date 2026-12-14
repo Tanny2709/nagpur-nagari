@@ -49,6 +49,58 @@ export function setStreetMuted(muted: boolean) {
 
 export const isStreetMuted = () => _streetMuted;
 
+// ── Reverb / acoustic space (plan §"Space-aware reverb") ─────────────────────
+//
+// A simple delay-feedback reverb using two DelayNodes: short and long taps.
+// The wet level changes with the acoustic zone (open street, Metro concourse,
+// under a flyover). Convolution reverb needs an IR file — this is the
+// code-only approximation until real IRs are recorded on site.
+
+type AcousticZone = "street" | "concourse" | "flyover";
+
+let reverbDry: GainNode | undefined;
+let reverbWet: GainNode | undefined;
+let _zone: AcousticZone = "street";
+
+/** Wet gain by zone. */
+const ZONE_WET: Record<AcousticZone, number> = { street: 0.0, concourse: 0.18, flyover: 0.12 };
+
+export function setAcousticZone(zone: AcousticZone) {
+  if (zone === _zone) return;
+  _zone = zone;
+  const a = audio();
+  if (!a || !reverbWet) return;
+  reverbWet.gain.setTargetAtTime(ZONE_WET[zone], a.ctx.currentTime, 0.3);
+}
+
+export function acousticAudio(): { ctx: AudioContext; bus: GainNode } | undefined {
+  const a = audio();
+  if (!a) return undefined;
+  if (!reverbDry) {
+    // Build a simple comb-filter reverb: two delay-feedback paths mixed wet.
+    reverbDry = a.ctx.createGain();
+    reverbWet = a.ctx.createGain();
+    reverbDry.gain.value = 1.0;
+    reverbWet.gain.value = ZONE_WET[_zone];
+
+    // Short delay (60 ms) and long delay (120 ms) with gentle feedback.
+    for (const [delayTime, fbGain] of [[0.06, 0.28], [0.12, 0.18]] as [number, number][]) {
+      const delay = a.ctx.createDelay(0.5);
+      delay.delayTime.value = delayTime;
+      const fb = a.ctx.createGain();
+      fb.gain.value = fbGain;
+      reverbDry.connect(delay);
+      delay.connect(fb);
+      fb.connect(delay); // feedback loop
+      delay.connect(reverbWet);
+    }
+
+    reverbDry.connect(a.master);
+    reverbWet.connect(a.master);
+  }
+  return { ctx: a.ctx, bus: reverbDry };
+}
+
 /** Where the listener (camera) is, so non-3D sound (the Web Speech voices) can fade with distance. */
 export const listenerPos = { x: 0, y: 0, z: 0 };
 

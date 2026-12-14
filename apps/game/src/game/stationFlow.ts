@@ -14,6 +14,7 @@ import { openMetro, startRide, stopMetroMusic, useMetro } from "./metroTrip";
 import { setPlayerCtx } from "./playerContext";
 import type { Station } from "./metroTransport";
 import { useGame } from "../store";
+import { type MetroTicket, makeTicket } from "./ticket";
 
 export type Phase = "none" | "concourse" | "platform";
 
@@ -31,6 +32,7 @@ export const useStation = create<{
   dest?: Station;
   esc?: Escalator;
   prompt?: { label: string; act: () => void };
+  ticket?: MetroTicket;
 }>(() => ({ phase: "none" }));
 
 export interface Marker {
@@ -46,6 +48,20 @@ const mkEsc = (from: [number, number, number], to: [number, number, number], dur
 export function enterStation(s: Station) {
   setPlayerCtx("ENTERING_STATION");
   useStation.setState({ station: s, dest: undefined, phase: "concourse", esc: mkEsc(stationAt(s, 0, CONCOURSE_Y - 1.8, 21), stationAt(s, 0, CONCOURSE_Y, 15), 2.6, "concourse") });
+}
+
+/** Gate between concourse and platform — requires a valid ticket (dest selected). */
+export function tapGate() {
+  const { dest, station: s, ticket } = useStation.getState();
+  if (!dest) { toast("Buy a ticket at the counter first"); return; }
+  if (!s) return;
+  // Mark tap-in on the ticket if not yet done.
+  if (!ticket?.usedIn) {
+    const t = ticket ?? makeTicket("qr", s, dest);
+    useStation.setState({ ticket: { ...t, usedIn: s.name } });
+    toast("Tapped in ✓ — head up to the platform");
+  }
+  escalatorUp();
 }
 
 export function escalatorUp() {
@@ -76,14 +92,21 @@ function board() {
 }
 
 export function exitStation() {
-  const s = useStation.getState().station;
+  const { station: s, ticket } = useStation.getState();
+  // Collect exit fare when tapping out at the destination.
+  if (ticket?.usedIn && !ticket.usedOut && s) {
+    const fare = ticket.fare;
+    if (spend(fare)) toast(`Fare paid: ${fare} coins`);
+    else toast(`No coins for fare (${fare} coins) — tap out anyway`);
+    useStation.setState({ ticket: { ...ticket, usedOut: s.name } });
+  }
   _leaveStation();
   if (s) teleportPlayerTo(...stationAt(s, 0, CONCOURSE_Y - 1.8, 24));
 }
 
 function _leaveStation() {
   setPlayerCtx("STREET");
-  useStation.setState({ phase: "none", esc: undefined, prompt: undefined });
+  useStation.setState({ phase: "none", esc: undefined, prompt: undefined, ticket: undefined });
 }
 
 /** Called by MetroRide after ALIGHTING is set. Places the player at the platform. */
@@ -98,13 +121,13 @@ export function arriveAtPlatform(s: Station) {
 }
 
 export function markers(): Marker[] {
-  const { phase, station: s, dest } = useStation.getState();
+  const { phase, station: s, dest, ticket } = useStation.getState();
   if (!s || phase === "none") return [];
   if (phase === "concourse")
     return [
       { id: "ticket", pos: stationAt(s, -7, CONCOURSE_Y, 0), label: () => (dest ? `ticket to ${dest.name} ✓` : "buy a Metro ticket"), act: () => openMetro(s), colour: "#4caf50" },
       { id: "kiosk", pos: stationAt(s, 7, CONCOURSE_Y, -6), label: () => "buy a chai at the kiosk", act: kiosk, colour: "#ff8c1a" },
-      { id: "up", pos: stationAt(s, 0, CONCOURSE_Y, -17), label: () => "go up to the platform", act: escalatorUp, colour: "#f07f1b" },
+      { id: "gate", pos: stationAt(s, 0, CONCOURSE_Y, -11), label: () => ticket?.usedIn ? "gate ✓" : (dest ? "tap in at gate" : "gate — buy a ticket first"), act: tapGate, colour: dest ? "#f07f1b" : "#9e9e9e" },
       { id: "exit", pos: stationAt(s, 0, CONCOURSE_Y, 17), label: () => "exit to the street", act: exitStation, colour: "#9e9e9e" },
     ];
   return [

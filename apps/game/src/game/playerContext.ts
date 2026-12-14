@@ -10,17 +10,23 @@
 import { create } from "zustand";
 import { input } from "../input";
 import { playerPose } from "../player/LocalPlayer";
-import { setStreetMuted } from "../world/audio";
+import { setAcousticZone, setStreetMuted } from "../world/audio";
 
 export type PlayerCtx =
   | "STREET"
   | "ENTERING_STATION" // on the entry escalator
   | "CONCOURSE"        // concourse level (ticket counter, kiosk)
+  | "QUEUING"          // in the counter queue waiting for a window
+  | "AT_COUNTER"       // at the ticket counter glass window
+  | "AT_TVM"           // at a ticket vending machine screen
+  | "AT_SECURITY"      // walking through the security scanner arch
+  | "AT_GATE"          // tapping in/out at a fare gate
   | "PLATFORM"         // platform level (board / alight)
   | "BOARDING"         // brief freeze while ride initialises
   | "RIDING"           // on the train
   | "ALIGHTING"        // brief freeze on arrival (train doors open)
-  | "EXITING";         // exit escalator back to street
+  | "EXITING"          // exit escalator back to street
+  | "SEATED";          // sitting (restaurant, station bench, parked vehicle)
 
 export const usePlayerCtx = create<{ ctx: PlayerCtx }>(() => ({ ctx: "STREET" }));
 
@@ -49,6 +55,7 @@ function _onEnter(ctx: PlayerCtx) {
       input.frozen = false;
       input.inStation = false;
       setStreetMuted(false);
+      setAcousticZone("street");
       break;
 
     case "ENTERING_STATION":
@@ -61,12 +68,14 @@ function _onEnter(ctx: PlayerCtx) {
       input.inStation = true;
       input.frozen = false;
       setStreetMuted(true);
+      setAcousticZone("concourse");
       break;
 
     case "PLATFORM":
       input.inStation = true;
       input.frozen = false;
       setStreetMuted(true);
+      setAcousticZone("concourse");
       break;
 
     case "BOARDING":
@@ -87,7 +96,6 @@ function _onEnter(ctx: PlayerCtx) {
       input.inStation = true;
       playerPose.externalCamera = false;
       setStreetMuted(true);
-      // Auto-advance to PLATFORM after a brief beat so the arrival toast reads.
       setTimeout(() => {
         if (usePlayerCtx.getState().ctx === "ALIGHTING") setPlayerCtx("PLATFORM");
       }, 900);
@@ -95,8 +103,22 @@ function _onEnter(ctx: PlayerCtx) {
 
     case "EXITING":
       input.inStation = true;
-      input.frozen = true; // exit escalator
+      input.frozen = true;
       setStreetMuted(true);
+      break;
+
+    case "QUEUING":
+    case "AT_COUNTER":
+    case "AT_TVM":
+    case "AT_SECURITY":
+    case "AT_GATE":
+      input.inStation = true;
+      input.frozen = true;
+      setStreetMuted(true);
+      break;
+
+    case "SEATED":
+      input.frozen = true;
       break;
   }
 }
