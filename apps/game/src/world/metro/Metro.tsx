@@ -15,6 +15,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { cityFile } from "../cityData";
 import { dayClock } from "../sky";
 import { COACH_GAP_M, COACH_M, COACHES, type MetroFile, Run, runningTracks, type Track, trainsOut } from "./track";
+import { NextTrainBoard } from "./NextTrainBoard";
 
 const CHUNK_M = 250;
 const PIER_EVERY_M = 30;
@@ -495,7 +496,28 @@ export function Metro({ area }: { area: string }) {
     if (built.coachStripe.instanceColor) built.coachStripe.instanceColor.needsUpdate = true;
   });
 
-  return built ? <primitive object={built.root} /> : null;
+  if (!built || !data) return null;
+
+  // Build a direction-labelled run list per station, for NextTrainBoard.
+  const stationRuns = data.stations.map((s) => {
+    const line = data.lines.find((l) => l.name === s.line);
+    if (!line) return [];
+    const tracks = runningTracks(line.tracks);
+    return tracks.map((track, ti) => {
+      const terminus = data.stations.filter((x) => x.line === line.name);
+      const dir = ti === 0 ? terminus[terminus.length - 1]?.name ?? "→" : terminus[0]?.name ?? "←";
+      return { track, run: new Run(track.length, [track.nearest(s.x, s.z).s]), direction: dir };
+    });
+  });
+
+  return (
+    <>
+      <primitive object={built.root} />
+      {data.stations.map((s, i) => (
+        <NextTrainBoard key={`ntb-${i}`} station={s} runs={stationRuns[i]} />
+      ))}
+    </>
+  );
 }
 
 /** The pier material (shared by each line's pier and cap meshes), to dispose. */

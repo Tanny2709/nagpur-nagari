@@ -36,6 +36,7 @@ import { dayClock, formatClock } from "../world/sky";
 import { CheatRapierBridge } from "../ui/CheatPanel";
 import { PostFX } from "../world/PostFX";
 import { InteractFocus } from "./InteractFocus";
+import { NearShopInteriors } from "../world/NearShopInteriors";
 
 export function Game() {
   const quality = useGame((s) => s.settings.quality);
@@ -116,6 +117,7 @@ export function Game() {
               {cityReady && <StreetActionsView />}
               {cityReady && <SmartNpcView />}
               {cityReady && <StationView />}
+              {cityReady && <NearShopInteriors area={area} />}
               {cityReady && BENCH && <Bench />}
               <CheatRapierBridge />
             </Physics>

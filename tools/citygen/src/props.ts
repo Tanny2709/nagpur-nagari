@@ -122,6 +122,10 @@ export interface Props {
   /** Rooftop water tanks and stair rooms (buildings.ts RoofProps). */
   tanks?: number[];
   stairs?: number[];
+  /** Flat [x, z, heading, width] per speed bump — yellow-black hump on the carriageway (plan R5). */
+  speedBumps?: number[];
+  /** Flat [x, z, heading] per bus stop shelter position (plan R5). */
+  busStops?: number[];
 }
 
 /** Points every `step` metres along a polyline, with the direction there. */
@@ -442,7 +446,40 @@ export function placeProps(
         addTree(p, i * 7919 + j * 104729 + salt);
       }
   }
-  return { trees: dropTreesOnPaving(trees, union(regions.paved, regions.median)), lamps, poles, wires, vendors, parked };
+  // --- speed bumps (plan R5): on residential/living_street roads, 1 per 80 m ---
+  const speedBumps: number[] = [];
+  const bumpAt = new PointGrid();
+  const BUMP_STREETS = new Set(["residential", "living_street"]);
+  for (const e of net.edges) {
+    if (!e.p.drivable || !BUMP_STREETS.has(e.p.highway) || isRaised(e)) continue;
+    for (const { p, dir } of along(e.pts, 80, 40)) {
+      if (bumpAt.near(p, 30) || nearJunction(p) || !inside(p)) continue;
+      bumpAt.push(p);
+      const heading = Math.atan2(-dir[0], dir[1]); // perpendicular to road direction
+      speedBumps.push(r2(p[0]), r2(-p[1]), r2(heading), r2(e.p.width * 0.8));
+    }
+  }
+
+  // --- bus stop shelters (plan R5): along main bus routes, every 350 m ---
+  const busStops: number[] = [];
+  const busStopAt = new PointGrid();
+  const BUS_STOP_STREETS = new Set(["trunk", "primary", "secondary"]);
+  for (const e of net.edges) {
+    if (!e.p.drivable || !BUS_STOP_STREETS.has(e.p.highway) || isRaised(e)) continue;
+    for (const { p, dir } of along(e.pts, 350, 175)) {
+      if (busStopAt.near(p, 80) || nearJunction(p) || !inside(p)) continue;
+      busStopAt.push(p);
+      // Place shelter on the left side of the road (footpath side).
+      const left: XY = [-dir[1], dir[0]];
+      const off = e.p.width / 2 + (e.p.footLeft > 0 ? e.p.footLeft : 1.5) + 0.5;
+      const q: XY = [p[0] + left[0] * off, p[1] + left[1] * off];
+      if (!inside(q)) continue;
+      const heading = Math.atan2(dir[1], dir[0]);
+      busStops.push(r2(q[0]), r2(-q[1]), r2(heading));
+    }
+  }
+
+  return { trees: dropTreesOnPaving(trees, union(regions.paved, regions.median)), lamps, poles, wires, vendors, parked, speedBumps, busStops };
 }
 
 /** Half-side of the square around each trunk that must stay off paving (the m1 test checks it). */

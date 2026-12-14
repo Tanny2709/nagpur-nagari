@@ -69,7 +69,7 @@ const greyHead = (long: boolean) => [
 // ─────────────────────────────────────────────────
 // 1. Man in shirt and trousers
 // ─────────────────────────────────────────────────
-function man(): BufferGeometry {
+export function man(): BufferGeometry {
   return mergeGeometries([
     ...[1, -1].flatMap((side) => [
       part(0.14, HIP_Y - 0.06, 0.16, side * 0.09, 0.06, 0, "#ffffff", LOWER, side),
@@ -84,7 +84,7 @@ function man(): BufferGeometry {
 // ─────────────────────────────────────────────────
 // 2. Woman in kurta / sari
 // ─────────────────────────────────────────────────
-function woman(): BufferGeometry {
+export function woman(): BufferGeometry {
   return mergeGeometries([
     ...[1, -1].map((side) => part(0.11, 0.07, 0.22, side * 0.08, 0, -0.03, SHOE, FIXED, side)),
     part(0.34, 0.86, 0.26, 0, 0.07, 0, "#ffffff", LOWER),

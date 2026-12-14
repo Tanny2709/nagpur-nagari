@@ -4,7 +4,7 @@
 
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
-import { Color, InstancedMesh, Object3D, Vector3 } from "three";
+import { Color, InstancedBufferAttribute, InstancedMesh, Object3D, Vector3 } from "three";
 import { mulberry32 } from "../game/math";
 import { playerPose } from "../player/LocalPlayer";
 import { DEBUG_AT_START } from "../debug";
@@ -51,12 +51,15 @@ export function Traffic({ area, count }: { area: string; count: number }) {
       const mesh = new InstancedMesh(vehicleGeometry(kind), material, Math.max(n, 1));
       mesh.count = n;
       for (let i = 0; i < n; i++) mesh.setColorAt(i, c.set(PAINTS[kind][Math.floor(rand() * PAINTS[kind].length)]));
-      // Vehicles spread over the whole area, so per-instance bounds would be needed to cull.
+      // Per-instance brake light attribute (plan §"Vehicles: working brake lights").
+      mesh.geometry.setAttribute("aBrake", new InstancedBufferAttribute(new Float32Array(Math.max(n, 1)), 1));
       mesh.frustumCulled = false;
       mesh.name = `traffic-${kind}`;
       return mesh;
     });
-    return { slot, meshes };
+    // Track each vehicle's previous speed to detect braking.
+    const prevSpeeds = new Float32Array(sim.vehicles.length);
+    return { slot, meshes, prevSpeeds };
   }, [sim, material]);
 
   useEffect(
@@ -118,9 +121,19 @@ export function Traffic({ area, count }: { area: string; count: number }) {
       dummy.updateMatrix();
       const { mesh, index } = fleet.slot[i];
       fleet.meshes[mesh].setMatrixAt(index, dummy.matrix);
+      // Brake light: vehicle decelerating meaningfully (plan §"Vehicles: working brake lights").
+      const spd = sim.vehicles[i].speed;
+      const braking = spd < fleet.prevSpeeds[i] - 0.08 ? 1 : 0;
+      fleet.prevSpeeds[i] = spd;
+      const brakAttr = fleet.meshes[mesh].geometry.getAttribute("aBrake") as InstancedBufferAttribute;
+      brakAttr.setX(index, braking);
     }
     street.busy.vehicles = busy;
-    for (const m of fleet.meshes) m.instanceMatrix.needsUpdate = true;
+    for (const m of fleet.meshes) {
+      m.instanceMatrix.needsUpdate = true;
+      (m.geometry.getAttribute("aBrake") as InstancedBufferAttribute | undefined)?.setUsage?.(35048); // DYNAMIC_DRAW
+      m.geometry.getAttribute("aBrake")!.needsUpdate = true;
+    }
   });
 
   if (!fleet) return null;

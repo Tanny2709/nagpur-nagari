@@ -7,7 +7,9 @@ import { Color, InstancedBufferAttribute, InstancedMesh, Object3D, Vector3 } fro
 import { mulberry32 } from "../game/math";
 import { playerPose } from "../player/LocalPlayer";
 import { usePlayerCtx } from "../game/playerContext";
-import { LOWERS, PEOPLE_MODELS, peopleMaterial, TOPS, strayDog, cow, pigeon } from "./peopleModels";
+import { LOWERS, PEOPLE_MODELS, peopleMaterial, TOPS, strayDog, cow, pigeon, part, FIXED } from "./peopleModels";
+import { weather } from "./weather";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BUSY_M, street } from "./streetState";
 import { MeshStandardMaterial } from "three";
 import { cityFile } from "./cityData";
@@ -100,6 +102,21 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
     });
 
     // Animal meshes — a handful of dogs, a few cows, some pigeons.
+    // Umbrella accessory (plan R3 §"Weather: umbrellas out in rain").
+    // A disc on a pole, instance colour = canopy colour, rendered only when raining.
+    const umbrellaGeom = mergeGeometries([
+      part(0.04, 1.4, 0.04, 0, 0, 0, "#888888", FIXED),   // pole
+      part(1.1, 0.06, 1.1, 0, 1.4, 0, "#ffffff", FIXED),  // canopy (instance colour via vertex reuse)
+    ])!;
+    const umbrellaMat = new MeshStandardMaterial({ color: "#ffffff", roughness: 0.6 });
+    // One umbrella slot per 3rd person (some walkers carry them when it rains).
+    const umbrellaCount = Math.ceil(sim.walkers.length / 3);
+    const umbrellaMesh = new InstancedMesh(umbrellaGeom, umbrellaMat, umbrellaCount);
+    umbrellaMesh.count = 0; // shown only when raining
+    umbrellaMesh.frustumCulled = false;
+    umbrellaMesh.name = "umbrellas";
+    const UMBRELLA_COLOURS = ["#c62828", "#1565c0", "#2e7d32", "#f9a825", "#9c27b0", "#00838f", "#000000", "#ffffff"];
+
     const animalMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
     const dogN = Math.min(8, Math.ceil(sim.walkers.length / 12));
     const cowN = Math.min(4, Math.ceil(sim.walkers.length / 25));
@@ -117,7 +134,7 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
     const dogSlotOffset = Math.floor(sim.walkers.length * 0.6);
     const cowSlotOffset = Math.floor(sim.walkers.length * 0.8);
 
-    return { slot, meshes, scale, animalMat, dogMesh, cowMesh, pigeonMesh, dogSlotOffset, cowSlotOffset, dogN, cowN, pigeonN };
+    return { slot, meshes, scale, animalMat, dogMesh, cowMesh, pigeonMesh, dogSlotOffset, cowSlotOffset, dogN, cowN, pigeonN, umbrellaMesh, umbrellaCount, umbrellaMat, umbrellaGeom, UMBRELLA_COLOURS };
   }, [sim, material]);
 
   useEffect(
@@ -128,6 +145,9 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
       crowd.cowMesh.geometry.dispose(); crowd.cowMesh.dispose();
       crowd.pigeonMesh.geometry.dispose(); crowd.pigeonMesh.dispose();
       crowd.animalMat.dispose();
+      crowd.umbrellaMesh.geometry.dispose(); crowd.umbrellaMesh.dispose();
+      crowd.umbrellaMat.dispose();
+      crowd.umbrellaGeom.dispose();
     },
     [crowd],
   );
@@ -187,6 +207,41 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
       m.geometry.getAttribute("aWalk").needsUpdate = true;
     }
 
+    // Umbrellas (plan R3 §"Weather: umbrellas out in rain").
+    const raining = weather.rain > 0.25;
+    crowd.umbrellaMesh.count = raining ? Math.ceil(crowd.umbrellaCount * Math.min(1, weather.rain * 1.4)) : 0;
+    if (raining) {
+      let ui = 0;
+      for (let i = 0; i < sim.walkers.length && ui < crowd.umbrellaMesh.count; i += 3) {
+        sim.pose(i, pose);
+        const c = new Color(crowd.UMBRELLA_COLOURS[ui % crowd.UMBRELLA_COLOURS.length]);
+        crowd.umbrellaMesh.setColorAt(ui, c);
+        const us = crowd.scale[i] * 0.9;
+        dummy.position.set(pose.x, pose.y + 0.3, pose.z);
+        dummy.rotation.set(0, pose.heading, 0);
+        dummy.scale.set(us, us, us);
+        dummy.updateMatrix();
+        crowd.umbrellaMesh.setMatrixAt(ui, dummy.matrix);
+        ui++;
+      }
+      if (crowd.umbrellaMesh.instanceColor) crowd.umbrellaMesh.instanceColor.needsUpdate = true;
+      crowd.umbrellaMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // Walker groups: every 8th walker pauses and turns toward the previous one to simulate
+    // conversation clusters (plan R3 §"Groups").
+    for (let i = 7; i < sim.walkers.length; i += 8) {
+      const leader = sim.walkers[i - 1];
+      const follower = sim.walkers[i];
+      if (leader.moving && !follower.moving) {
+        // Turn follower toward the leader
+        sim.pose(i - 1, bubblePose);
+        sim.pose(i, pose);
+        const facing = Math.atan2(bubblePose.x - pose.x, bubblePose.z - pose.z);
+        pose.heading = facing;
+      }
+    }
+
     // Animals: dogs follow a subset of walkers at ~0.9× scale; cows are static on medians;
     // pigeons cluster near busy streets, rising a little at night.
     const t = performance.now() / 1000;
@@ -239,6 +294,7 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
       <primitive object={crowd.dogMesh} />
       <primitive object={crowd.cowMesh} />
       <primitive object={crowd.pigeonMesh} />
+      <primitive object={crowd.umbrellaMesh} />
     </>
   );
 }

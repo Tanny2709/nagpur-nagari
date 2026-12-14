@@ -46,6 +46,10 @@ import { playerPose } from "../player/LocalPlayer";
 import { peopleMaterial } from "./peopleModels";
 import { CANOPIES, VENDOR_KINDS, VENDOR_SHIRTS, vendorGeometry } from "./vendorModels";
 import { nightUniform } from "./sky";
+import { weather } from "./weather";
+
+/** Increases each frame; the crown vertex shader reads it for wind sway (plan R4). */
+export const windTimeUniform = { value: 0 };
 
 /** Lamp posts, utility poles, wires and stalls are drawn within this (m); they're thin. */
 const SLIM_PROPS_M = 300;
@@ -233,7 +237,25 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
   const parts = useMemo(() => {
     const metal = new MeshStandardMaterial({ color: "#8d8f8c", roughness: 0.5, metalness: 0.3 });
     const bark = new MeshStandardMaterial({ color: "#5b4632", roughness: 1 });
+    // Crown material with wind-sway vertex shader (plan R4 §"Trees and green").
     const leaves = new MeshStandardMaterial({ color: "#ffffff", roughness: 1, flatShading: true });
+    leaves.onBeforeCompile = (s) => {
+      s.uniforms.uWindTime = windTimeUniform;
+      s.vertexShader = s.vertexShader
+        .replace("#include <common>", "#include <common>\nuniform float uWindTime;")
+        .replace(
+          "#include <begin_vertex>",
+          /* glsl */ `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            vec3 wPos = (instanceMatrix * vec4(0.0,0.0,0.0,1.0)).xyz;
+            float wPhase = uWindTime * 1.1 + wPos.x * 0.08 + wPos.z * 0.06;
+            float swayW = 0.13 * max(0.0, (position.y + 1.0) * 0.5);
+            transformed.x += sin(wPhase) * swayW;
+            transformed.z += sin(wPhase * 0.7 + 1.2) * swayW * 0.55;
+          #endif`,
+        );
+    };
+    leaves.customProgramCacheKey = () => "city-trees-sway";
     const pole = new CylinderGeometry(0.07, 0.11, POLE_H, 6).translate(0, POLE_H / 2, 0);
     const lampHead = new MeshStandardMaterial({ color: "#d9d6cc", roughness: 0.4, emissive: LAMP_LIGHT, emissiveIntensity: 0 });
     const poolMat = new MeshBasicMaterial({
@@ -579,7 +601,8 @@ export function Props({ area, quality }: { area: string; quality: Quality }) {
 
   // Lamps switch on at dusk. Chunks wholly beyond the fog are hidden, and the slim props (poles,
   // wires, stalls: a pixel or two wide out there) beyond SLIM_PROPS_M.
-  useFrame(({ camera, scene }) => {
+  useFrame(({ camera, scene }, dt) => {
+    windTimeUniform.value += dt * (1.0 + weather.rain * 0.6 + weather.haze * 0.2);
     const on = Math.max(0, (nightUniform.value - 0.25) / 0.75);
     parts.lampHead.emissiveIntensity = on * 3;
     parts.poolMat.opacity = on * 0.32;
