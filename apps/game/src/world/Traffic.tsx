@@ -5,6 +5,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
 import { Color, InstancedBufferAttribute, InstancedMesh, Object3D, Vector3 } from "three";
+import { preloadVehicles, VEHICLE_NAMES } from "./modelLoader";
 import { mulberry32 } from "../game/math";
 import { playerPose } from "../player/LocalPlayer";
 import { DEBUG_AT_START } from "../debug";
@@ -18,6 +19,10 @@ import { PAINTS, vehicleGeometry, vehicleMaterial } from "./vehicleModels";
 export function Traffic({ area, count }: { area: string; count: number }) {
   const [sim, setSim] = useState<TrafficSim>();
   const material = useMemo(() => vehicleMaterial(), []);
+  const [glbGeos, setGlbGeos] = useState<(import("three").BufferGeometry | null)[]>([]);
+  useEffect(() => {
+    preloadVehicles().then(setGlbGeos).catch(() => {/* keep box fallback */});
+  }, []);
   const dummy = useMemo(() => new Object3D(), []);
   const pose = useMemo(() => ({ x: 0, y: 0, z: 0, heading: 0 }), []);
   const obs = useMemo<Observer>(() => ({ x: 0, z: 0, fx: 0, fz: -1, obstacle: { radius: 0.6 } }), []);
@@ -48,7 +53,9 @@ export function Traffic({ area, count }: { area: string; count: number }) {
     const c = new Color();
     const meshes = KIND_ORDER.map((kind) => {
       const n = counts.get(kind) ?? 0;
-      const mesh = new InstancedMesh(vehicleGeometry(kind), material, Math.max(n, 1));
+      const glbIdx = VEHICLE_NAMES.indexOf(kind as typeof VEHICLE_NAMES[number]);
+      const geo = glbGeos[glbIdx]?.clone() ?? vehicleGeometry(kind);
+      const mesh = new InstancedMesh(geo, material, Math.max(n, 1));
       mesh.count = n;
       for (let i = 0; i < n; i++) mesh.setColorAt(i, c.set(PAINTS[kind][Math.floor(rand() * PAINTS[kind].length)]));
       // Per-instance brake light attribute (plan §"Vehicles: working brake lights").
@@ -60,7 +67,7 @@ export function Traffic({ area, count }: { area: string; count: number }) {
     // Track each vehicle's previous speed to detect braking.
     const prevSpeeds = new Float32Array(sim.vehicles.length);
     return { slot, meshes, prevSpeeds };
-  }, [sim, material]);
+  }, [sim, material, glbGeos]);
 
   useEffect(
     () => () => {

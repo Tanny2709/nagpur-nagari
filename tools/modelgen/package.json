@@ -1,0 +1,19 @@
+{
+  "name": "@nagari/modelgen",
+  "version": "0.1.0",
+  "description": "Procedural GLB model generator for Nagpur Nagari characters and vehicles",
+  "type": "module",
+  "scripts": {
+    "generate": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/three": "^0.180.0",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3"
+  }
+}

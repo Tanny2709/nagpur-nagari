@@ -10,6 +10,7 @@ import { usePlayerCtx } from "../game/playerContext";
 import { LOWERS, PEOPLE_MODELS, peopleMaterial, TOPS, strayDog, cow, pigeon, part, FIXED } from "./peopleModels";
 import { weather } from "./weather";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { preloadCharacters } from "./modelLoader";
 import { BUSY_M, street } from "./streetState";
 import { MeshStandardMaterial } from "three";
 import { cityFile } from "./cityData";
@@ -21,6 +22,11 @@ import { type WalkObserver, WalkSim, PEOPLE_DRAW_M, PEOPLE_FADE_M } from "./walk
 export function Pedestrians({ area, count }: { area: string; count: number }) {
   const [sim, setSim] = useState<WalkSim>();
   const material = useMemo(() => peopleMaterial(), []);
+  // Smooth GLB geometries replace the box bodies when available (plan §"modelgen tool").
+  const [glbGeos, setGlbGeos] = useState<(import("three").BufferGeometry | null)[]>([]);
+  useEffect(() => {
+    preloadCharacters().then(setGlbGeos).catch(() => {/* keep box fallback */});
+  }, []);
   const dummy = useMemo(() => new Object3D(), []);
   const pose = useMemo(() => ({ x: 0, y: 0, z: 0, heading: 0 }), []);
   const obs = useMemo<WalkObserver>(() => ({ x: 0, z: 0, fx: 0, fz: -1 }), []);
@@ -44,6 +50,7 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
   // One mesh per body model, a fixed slot per walker (a slot keeps its model and clothes).
   // Time-of-day mix (plan R3): schoolchildren in morning/afternoon, office crowd midday,
   // leisure and families in the evening. The look weights shift every game hour via dayClock.
+  // Smooth GLB geometry is used when available; falls back to box geometry.
   const crowd = useMemo(() => {
     if (!sim) return undefined;
     // Assign body type (look 0-5) to each walker slot with realistic distribution.
@@ -73,7 +80,8 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
     const c = new Color();
     const meshes = PEOPLE_MODELS.map((model, look) => {
       const n = counts[look];
-      const geometry = model();
+      // GLB smooth-geometry model if loaded, otherwise fall back to box geometry.
+      const geometry = glbGeos[look]?.clone() ?? model();
       const walk = new InstancedBufferAttribute(new Float32Array(Math.max(n, 1) * 2), 2);
       const skin = new Float32Array(Math.max(n, 1));
       const lower = new Float32Array(Math.max(n, 1) * 3);
@@ -135,7 +143,7 @@ export function Pedestrians({ area, count }: { area: string; count: number }) {
     const cowSlotOffset = Math.floor(sim.walkers.length * 0.8);
 
     return { slot, meshes, scale, animalMat, dogMesh, cowMesh, pigeonMesh, dogSlotOffset, cowSlotOffset, dogN, cowN, pigeonN, umbrellaMesh, umbrellaCount, umbrellaMat, umbrellaGeom, UMBRELLA_COLOURS };
-  }, [sim, material]);
+  }, [sim, material, glbGeos]);
 
   useEffect(
     () => () => {
